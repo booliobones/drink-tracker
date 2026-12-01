@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
-const PRESETS = [7, 10, 14, 21]
+import { effectiveDay } from '../utils/dayBoundary'
+const PRESETS = [5, 10, 15, 20]
 export default function SettingsScreen({ settings, setSettings, drinks }) {
   const [saved, setSaved] = useState(false)
   const [localLimit, setLocalLimit] = useState(settings.weeklyLimit)
@@ -75,14 +76,14 @@ export default function SettingsScreen({ settings, setSettings, drinks }) {
       {/* Guidance */}
       <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
         <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10 }}>📋 Guidance</div>
-        <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>The CDC recommends no more than <strong style={{ color: 'var(--gold)' }}>14 units</strong> per week and surprisingly you're not an exception.</p>
+        <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>The CDC recommends no more than <strong style={{ color: 'var(--gold)' }}>2 drinks/day</strong> for men or <strong style={{ color: 'var(--gold)' }}>1 drink/day</strong> for women on days you drink — plus a few <strong style={{ color: 'var(--gold)' }}>alcohol-free days</strong> every week.</p>
       </div>
 
       {/* All time stats */}
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
         <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 14 }}>All Time</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          {[{ label: 'Total logged', value: drinks.length }, { label: 'Days tracked', value: new Set(drinks.map(d => new Date(d.timestamp).toDateString())).size }].map(stat => (
+          {[{ label: 'Total logged', value: drinks.length }, { label: 'Drinking days', value: new Set(drinks.map(d => effectiveDay(d.timestamp).toDateString())).size }].map(stat => (
             <div key={stat.label} style={{ textAlign: 'center' }}>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 900, color: 'var(--gold)' }}>{stat.value}</div>
               <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{stat.label}</div>

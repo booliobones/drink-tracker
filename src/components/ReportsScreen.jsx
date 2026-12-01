@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 import {
   startOfWeek, endOfWeek, startOfMonth, endOfMonth,
-  format, subWeeks, eachWeekOfInterval, eachMonthOfInterval, addMonths,
-  getMonth, startOfYear
+  format, subWeeks, eachWeekOfInterval, addMonths,
+  getMonth, getDate, startOfYear
 } from 'date-fns'
+import { effectiveDay } from '../utils/dayBoundary'
 
 const DRINK_COLORS = { beer: '#d4a017', wine: '#8b2252', cocktail: '#2980b9', shot: '#c0392b' }
 const DRINK_TYPES = ['beer', 'wine', 'cocktail', 'shot']
@@ -16,95 +17,73 @@ const VIEWS = [
   { id: 'alltime', label: 'All Time' },
 ]
 
-function scaledLimit(weeklyLimit, view) {
-  if (view === '4week') return weeklyLimit
-  if (view === 'month') return weeklyLimit
-  if (view === 'year')  return weeklyLimit        // now weekly in year view
-  if (view === 'alltime') return weeklyLimit * 4.33
-  return weeklyLimit
+const ALLTIME_SCROLL_THRESHOLD = 53 // more weeks than a single year view ever shows
+const MIN_BAR_PX = 10
+
+function weekRangeFor(view, today, offsetMonth, offsetYear) {
+  if (view === '4week') {
+    const weekStart = startOfWeek(today, { weekStartsOn: 1 })
+    return { start: subWeeks(weekStart, 3), end: today }
+  }
+  if (view === 'month') {
+    const base = addMonths(new Date(today.getFullYear(), today.getMonth(), 1), offsetMonth)
+    return { start: startOfMonth(base), end: endOfMonth(base) }
+  }
+  if (view === 'year') {
+    const targetYear = today.getFullYear() + offsetYear
+    const start = startOfYear(new Date(targetYear, 0, 1))
+    const end = targetYear === today.getFullYear() ? today : new Date(targetYear, 11, 31)
+    return { start, end }
+  }
+  return { start: null, end: today } // alltime: start resolved from earliest drink
 }
 
+// Every view buckets by week now, using the 2am-cutoff "effective day" for
+// all boundaries so a late-night drink lands in the day/week it was actually
+// part of. Returns weekly entries plus the overall date range actually
+// covered, so callers can compute range-scoped stats (e.g. distinct
+// drinking days) without re-deriving the date math.
 function buildData(drinks, view, offsetMonth, offsetYear) {
-  const now = new Date()
-
-  if (view === '4week') {
-    const weekStart = startOfWeek(now, { weekStartsOn: 1 })
-    const start = subWeeks(weekStart, 3)
-    const weeks = eachWeekOfInterval({ start, end: now }, { weekStartsOn: 1 })
-    return weeks.map((ws) => {
-      const we = endOfWeek(ws, { weekStartsOn: 1 })
-      const wd = drinks.filter(d => { const t = new Date(d.timestamp); return t >= ws && t <= we })
-      const entry = { label: format(ws, 'MMM d'), total: wd.length }
-      DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
-      return entry
-    })
-  }
-
-  if (view === 'month') {
-    const base = addMonths(new Date(now.getFullYear(), now.getMonth(), 1), offsetMonth)
-    const start = startOfMonth(base)
-    const end = endOfMonth(base)
-    const weeks = eachWeekOfInterval({ start, end }, { weekStartsOn: 1 })
-    return weeks.map((ws, i) => {
-      const we = endOfWeek(ws, { weekStartsOn: 1 })
-      const clampedStart = ws < start ? start : ws
-      const clampedEnd = we > end ? end : we
-      const wd = drinks.filter(d => { const t = new Date(d.timestamp); return t >= clampedStart && t <= clampedEnd })
-      const entry = { label: `Week ${i + 1}`, total: wd.length }
-      DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
-      return entry
-    })
-  }
-
-  if (view === 'year') {
-    const targetYear = now.getFullYear() + offsetYear
-    const start = startOfYear(new Date(targetYear, 0, 1))
-    const end = targetYear === now.getFullYear() ? now : new Date(targetYear, 11, 31)
-    const weeks = eachWeekOfInterval({ start, end }, { weekStartsOn: 1 })
-    return weeks.map((ws) => {
-      const we = endOfWeek(ws, { weekStartsOn: 1 })
-      const wd = drinks.filter(d => { const t = new Date(d.timestamp); return t >= ws && t <= we })
-      const entry = {
-        label: format(ws, 'MMM d'),
-        month: format(ws, 'MMM'),
-        isFirstOfMonth: format(ws, 'd') <= '7',
-        total: wd.length
-      }
-      DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
-      return entry
-    })
-  }
+  const today = effectiveDay(new Date())
+  let { start, end } = weekRangeFor(view, today, offsetMonth, offsetYear)
 
   if (view === 'alltime') {
-    if (!drinks.length) return []
+    if (!drinks.length) return { data: [], rangeStart: today, rangeEnd: today }
     const sorted = [...drinks].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
-    const first = startOfMonth(new Date(sorted[0].timestamp))
-    const months = eachMonthOfInterval({ start: first, end: now })
-    return months.map((ms) => {
-      const me = endOfMonth(ms)
-      const wd = drinks.filter(d => { const t = new Date(d.timestamp); return t >= ms && t <= me })
-      const entry = {
-        label: format(ms, 'MMM yy'),
-        total: wd.length,
-        year: format(ms, 'yyyy'),
-        isJan: getMonth(ms) === 0
-      }
-      DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
-      return entry
-    })
+    start = startOfWeek(effectiveDay(sorted[0].timestamp), { weekStartsOn: 1 })
   }
 
-  return []
+  const weeks = eachWeekOfInterval({ start, end }, { weekStartsOn: 1 })
+  const data = weeks.map((ws, i) => {
+    const we = endOfWeek(ws, { weekStartsOn: 1 })
+    const clampedStart = ws < start ? start : ws
+    const clampedEnd = we > end ? end : we
+    const wd = drinks.filter(d => { const t = effectiveDay(d.timestamp); return t >= clampedStart && t <= clampedEnd })
+    const entry = {
+      label: view === 'month' ? `Week ${i + 1}` : format(ws, 'MMM d'),
+      month: format(ws, 'MMM'),
+      year: format(ws, 'yyyy'),
+      isFirstOfMonth: getDate(ws) <= 7,
+      isFirstOfYear: getMonth(ws) === 0 && getDate(ws) <= 7,
+      total: wd.length,
+    }
+    DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
+    return entry
+  })
+
+  const lastWeekEnd = weeks.length ? endOfWeek(weeks[weeks.length - 1], { weekStartsOn: 1 }) : end
+  const rangeEnd = lastWeekEnd > end ? end : lastWeekEnd
+  return { data, rangeStart: start, rangeEnd }
 }
 
-const CustomTooltip = ({ active, payload, label, view, limit }) => {
+const CustomTooltip = ({ active, payload, label, limit }) => {
   if (!active || !payload?.length) return null
   const total = payload.reduce((sum, p) => sum + (p.value || 0), 0)
-  const isMonthly = view === 'alltime'
+  const prefix = /^Week \d/.test(label) ? '' : 'Week of '
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 16px', fontSize: 13 }}>
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, marginBottom: 8, color: 'var(--text)' }}>
-        {isMonthly ? label : `Week of ${label}`}
+        {prefix}{label}
       </div>
       {payload.filter(p => p.value > 0).map(p => (
         <div key={p.dataKey} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, color: DRINK_COLORS[p.dataKey], marginBottom: 3 }}>
@@ -120,7 +99,7 @@ const CustomTooltip = ({ active, payload, label, view, limit }) => {
   )
 }
 
-// Shows month label only on first week of each month in year view
+// Shows month label only on first week of each month (year + all-time views)
 const MonthTick = ({ x, y, payload, data }) => {
   const entry = data.find(d => d.label === payload.value)
   if (!entry?.isFirstOfMonth) return null
@@ -131,9 +110,10 @@ const MonthTick = ({ x, y, payload, data }) => {
   )
 }
 
+// Shows year label only on first week of each year (all-time view, multi-year histories)
 const YearTick = ({ x, y, payload, data }) => {
   const entry = data.find(d => d.label === payload.value)
-  if (!entry?.isJan) return null
+  if (!entry?.isFirstOfYear) return null
   return (
     <text x={x} y={y + 14} fill="var(--text3)" fontSize={9} textAnchor="middle" fontFamily="DM Sans">
       {entry.year}
@@ -146,12 +126,12 @@ export default function ReportsScreen({ drinks, settings }) {
   const [offsetMonth, setOffsetMonth] = useState(0)
   const [offsetYear, setOffsetYear] = useState(0)
 
-  const now = new Date()
-  const data = buildData(drinks, view, offsetMonth, offsetYear)
-  const limit = scaledLimit(settings.weeklyLimit, view)
+  const today = effectiveDay(new Date())
+  const { data, rangeStart, rangeEnd } = buildData(drinks, view, offsetMonth, offsetYear)
+  const limit = settings.weeklyLimit
 
-  const currentMonthLabel = format(addMonths(new Date(now.getFullYear(), now.getMonth(), 1), offsetMonth), 'MMMM yyyy')
-  const currentYearLabel = String(now.getFullYear() + offsetYear)
+  const currentMonthLabel = format(addMonths(new Date(today.getFullYear(), today.getMonth(), 1), offsetMonth), 'MMMM yyyy')
+  const currentYearLabel = String(today.getFullYear() + offsetYear)
 
   if (!drinks.length) return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, color: 'var(--text3)' }}>
@@ -162,33 +142,28 @@ export default function ReportsScreen({ drinks, settings }) {
   )
 
   const totalInView = data.reduce((sum, w) => sum + w.total, 0)
-  const periods = data.length || 1
-  const avgPerPeriod = (totalInView / periods).toFixed(1)
-  const periodsOverLimit = data.filter(w => w.total > limit).length
+  const weeksInView = data.length || 1
+  const avgPerWeek = (totalInView / weeksInView).toFixed(1)
+  const weeksOverLimit = data.filter(w => w.total > limit).length
   const best = data.reduce((b, w) => w.total < b.total ? w : b, data[0] || { total: 0 })
   const worst = data.reduce((b, w) => w.total > b.total ? w : b, data[0] || { total: 0 })
+
+  const drinksInRange = drinks.filter(d => { const t = effectiveDay(d.timestamp); return t >= rangeStart && t <= rangeEnd })
+  const uniqueDrinkingDays = new Set(drinksInRange.map(d => format(effectiveDay(d.timestamp), 'yyyy-MM-dd'))).size
+  const daysPerWeek = (uniqueDrinkingDays / weeksInView).toFixed(1)
 
   const typeTotals = {}
   DRINK_TYPES.forEach(t => { typeTotals[t] = data.reduce((sum, w) => sum + (w[t] || 0), 0) })
 
-  const isYearWeekly = view === 'year'
-  const isMonthly = view === 'alltime'
-  const showMonthAxis = view === 'year'
+  const showMonthAxis = view === 'year' || view === 'alltime'
   const showYearAxis = view === 'alltime'
-  const tickInterval = view === 'year'
-    ? Math.floor(data.length / 12)
-    : view === 'alltime' && data.length > 12
-    ? Math.floor(data.length / 10)
-    : 0
+  const tickInterval = view === 'year' ? (Math.floor(data.length / 12) || 0) : 0
 
-  // year view uses weekly period label, alltime uses monthly
-  const periodLabel = view === 'alltime' ? 'month' : 'week'
+  const limitLabel = `${settings.weeklyLimit} / week`
+  const barGap = (view === 'year' || view === 'alltime') ? '5%' : '20%'
 
-  const limitLabel = view === 'alltime'
-    ? `~${Math.round(limit)} / month`
-    : `${settings.weeklyLimit} / week`
-
-  const barGap = view === 'year' ? '5%' : '20%'
+  const useScroll = view === 'alltime' && data.length > ALLTIME_SCROLL_THRESHOLD
+  const chartContentWidth = useScroll ? data.length * MIN_BAR_PX : undefined
 
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
@@ -230,57 +205,61 @@ export default function ReportsScreen({ drinks, settings }) {
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '20px 8px 12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingLeft: 12, paddingRight: 12 }}>
           <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px' }}>
-            {isMonthly ? 'Monthly Drinks by Type' : 'Weekly Drinks by Type'}
+            Weekly Drinks by Type
           </div>
           <div style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}>
             limit: {limitLabel}
           </div>
         </div>
-        <ResponsiveContainer width="100%" height={showMonthAxis || showYearAxis ? 240 : 220}>
-          <BarChart data={data} barCategoryGap={barGap}>
-            <XAxis
-              dataKey="label"
-              tick={{ fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }}
-              axisLine={false}
-              tickLine={false}
-              interval={tickInterval}
-            />
-            {showMonthAxis && (
-              <XAxis
-                xAxisId="month"
-                dataKey="label"
-                tick={<MonthTick data={data} />}
-                axisLine={false}
-                tickLine={false}
-                interval={0}
-                height={24}
-              />
-            )}
-            {showYearAxis && (
-              <XAxis
-                xAxisId="year"
-                dataKey="label"
-                tick={<YearTick data={data} />}
-                axisLine={false}
-                tickLine={false}
-                interval={0}
-                height={24}
-              />
-            )}
-            <YAxis
-              tick={{ fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }}
-              axisLine={false}
-              tickLine={false}
-              width={24}
-            />
-            <Tooltip content={<CustomTooltip view={view} limit={limit} />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
-            <ReferenceLine y={limit} stroke="var(--red)" strokeDasharray="4 4" strokeOpacity={0.4} />
-            {DRINK_TYPES.map(type => (
-              <Bar key={type} dataKey={type} stackId="a" fill={DRINK_COLORS[type]}
-                radius={type === 'shot' ? [4, 4, 0, 0] : [0, 0, 0, 0]} />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+        <div style={{ overflowX: useScroll ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch' }}>
+          <div style={{ minWidth: useScroll ? chartContentWidth : '100%' }}>
+            <ResponsiveContainer width="100%" height={showMonthAxis ? 240 : 220}>
+              <BarChart data={data} barCategoryGap={barGap}>
+                <XAxis
+                  dataKey="label"
+                  tick={view === 'alltime' ? false : { fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={tickInterval}
+                />
+                {showMonthAxis && (
+                  <XAxis
+                    xAxisId="month"
+                    dataKey="label"
+                    tick={<MonthTick data={data} />}
+                    axisLine={false}
+                    tickLine={false}
+                    interval={0}
+                    height={24}
+                  />
+                )}
+                {showYearAxis && (
+                  <XAxis
+                    xAxisId="year"
+                    dataKey="label"
+                    tick={<YearTick data={data} />}
+                    axisLine={false}
+                    tickLine={false}
+                    interval={0}
+                    height={24}
+                  />
+                )}
+                <YAxis
+                  tick={{ fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={24}
+                />
+                <Tooltip content={<CustomTooltip limit={limit} />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
+                <ReferenceLine y={limit} stroke="var(--red)" strokeDasharray="4 4" strokeOpacity={0.4} />
+                {DRINK_TYPES.map(type => (
+                  <Bar key={type} dataKey={type} stackId="a" fill={DRINK_COLORS[type]}
+                    radius={type === 'shot' ? [4, 4, 0, 0] : [0, 0, 0, 0]} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
 
         {/* Legend */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 16, marginTop: 12, flexWrap: 'wrap' }}>
@@ -300,10 +279,10 @@ export default function ReportsScreen({ drinks, settings }) {
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {[
-          { label: `Avg / ${periodLabel}`, value: avgPerPeriod, sub: limitLabel, color: avgPerPeriod > limit ? 'var(--red)' : 'var(--gold)' },
-          { label: `${periodLabel}s over limit`, value: periodsOverLimit, sub: `of ${data.length}`, color: periodsOverLimit > 0 ? 'var(--red)' : 'var(--green)' },
-          { label: `Lightest ${periodLabel}`, value: best.total, sub: best.label || '—', color: 'var(--green)' },
-          { label: `Heaviest ${periodLabel}`, value: worst.total, sub: worst.label || '—', color: worst.total > limit ? 'var(--red)' : 'var(--amber)' },
+          { label: 'Avg / week', value: avgPerWeek, sub: limitLabel, color: avgPerWeek > limit ? 'var(--red)' : 'var(--gold)' },
+          { label: 'Weeks over limit', value: weeksOverLimit, sub: `of ${data.length}`, color: weeksOverLimit > 0 ? 'var(--red)' : 'var(--green)' },
+          { label: 'Lightest week', value: best.total, sub: best.label || '—', color: 'var(--green)' },
+          { label: 'Heaviest week', value: worst.total, sub: worst.label || '—', color: worst.total > limit ? 'var(--red)' : 'var(--amber)' },
         ].map(stat => (
           <div key={stat.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '16px', textAlign: 'center' }}>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 900, color: stat.color, lineHeight: 1 }}>{stat.value}</div>
@@ -311,6 +290,15 @@ export default function ReportsScreen({ drinks, settings }) {
             <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>{stat.sub}</div>
           </div>
         ))}
+      </div>
+
+      {/* Drinking frequency */}
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div>
+          <div style={{ fontSize: 13, color: 'var(--text)' }}>Drinking days / week</div>
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>{uniqueDrinkingDays} day{uniqueDrinkingDays === 1 ? '' : 's'} across {weeksInView} week{weeksInView === 1 ? '' : 's'}</div>
+        </div>
+        <div style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{daysPerWeek}</div>
       </div>
 
       {/* Type breakdown */}

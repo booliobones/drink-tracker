@@ -32,7 +32,7 @@ function useLocalStorage(key, defaultVal) {
 export default function App() {
   const [tab, setTab] = useState('log')
   const [drinks, setDrinks] = useLocalStorage('sip_drinks', [])
-  const [settings, setSettings] = useLocalStorage('sip_settings', { weeklyLimit: 14 })
+  const [settings, setSettings] = useLocalStorage('sip_settings', { weeklyLimit: 20, weekView: 'count' })
   const [daysLeft, setDaysLeft] = useState(getDaysLeft())
 
   useEffect(() => {

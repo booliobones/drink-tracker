@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { startOfWeek } from 'date-fns'
+import { effectiveDay } from '../utils/dayBoundary'
+import WeekFrequencyTable from './WeekFrequencyTable'
 
 const DRINK_TYPES = [
   { id: 'beer', label: 'Beer', emoji: '🍺', color: '#d4a017' },
@@ -22,17 +25,15 @@ function getStatusMessage(remaining, limit) {
   return               { text: `${over} over limit — you're going to die young and alone`, color: 'var(--red)' }
 }
 
-export default function LogScreen({ addDrink, drinks, settings }) {
+export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   const [selected, setSelected] = useState(null)
   const [description, setDescription] = useState('')
   const [logged, setLogged] = useState(false)
 
-  const now = new Date()
-  const weekStart = new Date(now)
-  weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7))
-  weekStart.setHours(0, 0, 0, 0)
+  const weekView = settings.weekView === 'frequency' ? 'frequency' : 'count'
+  const weekStart = startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 })
 
-  const weekCount = drinks.filter(d => new Date(d.timestamp) >= weekStart).length
+  const weekCount = drinks.filter(d => effectiveDay(d.timestamp) >= weekStart).length
   const remaining = settings.weeklyLimit - weekCount
   const pct = Math.min((weekCount / settings.weeklyLimit) * 100, 100)
   const barColor = pct >= 90 ? 'var(--red)' : pct >= 65 ? 'var(--amber)' : 'var(--gold)'
@@ -48,18 +49,37 @@ export default function LogScreen({ addDrink, drinks, settings }) {
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 28 }} className="fade-up">
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: 'var(--text2)' }}>This Week</span>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>
-            {weekCount}<span style={{ fontSize: 15, color: 'var(--text2)', marginLeft: 4 }}>/ {settings.weeklyLimit}</span>
-          </span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {['count', 'frequency'].map(mode => (
+              <button key={mode} onClick={() => setSettings({ ...settings, weekView: mode })} style={{
+                fontSize: 11, padding: '4px 10px', borderRadius: 999,
+                border: '1px solid', borderColor: weekView === mode ? 'var(--gold)' : 'var(--border)',
+                background: weekView === mode ? 'var(--gold)' : 'transparent',
+                color: weekView === mode ? '#111' : 'var(--text3)',
+                cursor: 'pointer', fontFamily: 'var(--font-body)', fontWeight: 600, textTransform: 'capitalize',
+              }}>{mode}</button>
+            ))}
+          </div>
         </div>
-        <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 6, overflow: 'hidden' }}>
-          <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 99, transition: 'width 0.5s ease' }} />
-        </div>
-        <div style={{ marginTop: 8, fontSize: 13, color: status.color }}>
-          {status.text}
-        </div>
+        {weekView === 'frequency' ? (
+          <WeekFrequencyTable drinks={drinks} compact />
+        ) : (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+              <span style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>
+                {weekCount}<span style={{ fontSize: 15, color: 'var(--text2)', marginLeft: 4 }}>/ {settings.weeklyLimit}</span>
+              </span>
+            </div>
+            <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 6, overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 99, transition: 'width 0.5s ease' }} />
+            </div>
+            <div style={{ marginTop: 8, fontSize: 13, color: status.color }}>
+              {status.text}
+            </div>
+          </>
+        )}
       </div>
 
       <div>
