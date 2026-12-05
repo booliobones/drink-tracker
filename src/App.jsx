@@ -4,6 +4,7 @@ import WeekScreen from './components/WeekScreen.jsx'
 import HistoryScreen from './components/HistoryScreen.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
 import ReportsScreen from './components/ReportsScreen.jsx'
+import { caloriesThisYear } from './utils/calories.js'
 
 const NAV = [
   { id: 'log', label: 'Log', icon: '🥂' },
@@ -40,6 +41,8 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
+  const yearCalories = caloriesThisYear(drinks)
+
   const addDrink = (drink) => setDrinks([...drinks, { id: Date.now(), ...drink, timestamp: new Date().toISOString() }])
   const deleteDrink = (id) => setDrinks(drinks.filter(d => d.id !== id))
 
@@ -73,7 +76,25 @@ export default function App() {
             textTransform: 'uppercase',
             letterSpacing: '1px',
             lineHeight: 1,
-          }}>days left. Drink responsibly</span>
+          }}>days left</span>
+        </div>
+
+        {/* Calories this year */}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 28,
+            fontWeight: 900,
+            color: 'var(--gold)',
+            lineHeight: 1,
+          }}>{yearCalories.toLocaleString()}</span>
+          <span style={{
+            fontSize: 11,
+            color: 'var(--text3)',
+            textTransform: 'uppercase',
+            letterSpacing: '1px',
+            lineHeight: 1,
+          }}>cal this year</span>
         </div>
       </header>
 
