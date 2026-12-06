@@ -1,0 +1,243 @@
+import { useState, useEffect } from 'react'
+import { startOfWeek, addDays, startOfYear, endOfYear, format } from 'date-fns'
+import { supabase } from '../lib/supabase'
+import { effectiveDay } from '../utils/dayBoundary'
+import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
+
+const card = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }
+const label = { fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 12 }
+const input = { width: '100%', background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '12px 14px', color: 'var(--text)', fontSize: 15, outline: 'none', marginBottom: 10 }
+const primaryBtn = { width: '100%', padding: '13px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'linear-gradient(135deg, var(--gold), var(--amber))', color: '#111', fontSize: 15, fontWeight: 700, cursor: 'pointer' }
+const secondaryBtn = { width: '100%', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--text2)', fontSize: 14, cursor: 'pointer' }
+const dangerBtn = { ...secondaryBtn, border: '1px solid #5a2020', background: 'transparent', color: '#c05050' }
+const muted = { fontSize: 12, color: 'var(--text3)', lineHeight: 1.5 }
+const errorText = { fontSize: 12, color: 'var(--red)', marginTop: 8 }
+const MEDALS = ['🥇', '🥈', '🥉']
+
+function pill(active) {
+  return {
+    fontSize: 11, padding: '4px 10px', borderRadius: 999, cursor: 'pointer',
+    border: '1px solid', borderColor: active ? 'var(--gold)' : 'var(--border)',
+    background: active ? 'var(--gold)' : 'transparent', color: active ? '#111' : 'var(--text3)',
+  }
+}
+
+function periodRange(period) {
+  const today = effectiveDay(new Date())
+  if (period === 'week') {
+    const start = startOfWeek(today, { weekStartsOn: 1 })
+    return { start, end: addDays(start, 6), title: `Week of ${format(start, 'MMM d')}` }
+  }
+  return { start: startOfYear(today), end: endOfYear(today), title: format(today, 'yyyy') }
+}
+
+function SignIn() {
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [step, setStep] = useState('email')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  const sendCode = async () => {
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin } })
+    setBusy(false)
+    if (error) setError(error.message)
+    else setStep('code')
+  }
+
+  const verify = async () => {
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+    setBusy(false)
+    if (error) setError(error.message)
+  }
+
+  return (
+    <div style={card}>
+      <div style={label}>🏆 Leaderboard</div>
+      <p style={{ ...muted, marginBottom: 16 }}>
+        Sign in to back up your drinks and compare weekly and yearly totals with friends. Your drinks stay on this device too — signing in is optional.
+      </p>
+      {step === 'email' ? (
+        <>
+          <input type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={input} />
+          <button onClick={sendCode} disabled={busy || !email.trim()} style={{ ...primaryBtn, opacity: busy || !email.trim() ? 0.6 : 1 }}>
+            {busy ? 'Sending…' : 'Email me a sign-in code'}
+          </button>
+        </>
+      ) : (
+        <>
+          <p style={{ ...muted, marginBottom: 10 }}>Enter the code sent to <strong>{email}</strong>, or tap the link in the email.</p>
+          <input inputMode="numeric" autoComplete="one-time-code" placeholder="Code" value={code} onChange={e => setCode(e.target.value)} style={{ ...input, textAlign: 'center', letterSpacing: '4px', fontSize: 20 }} />
+          <button onClick={verify} disabled={busy || !code.trim()} style={{ ...primaryBtn, opacity: busy || !code.trim() ? 0.6 : 1, marginBottom: 10 }}>
+            {busy ? 'Checking…' : 'Sign in'}
+          </button>
+          <button onClick={() => { setStep('email'); setCode(''); setError(null) }} style={secondaryBtn}>Use a different email</button>
+        </>
+      )}
+      {error && <div style={errorText}>{error}</div>}
+    </div>
+  )
+}
+
+function DisplayNameForm({ userId, onSaved }) {
+  const [name, setName] = useState('')
+  const [error, setError] = useState(null)
+
+  const save = async () => {
+    setError(null)
+    const { error } = await supabase.from('profiles').insert({ id: userId, display_name: name.trim() })
+    if (error) setError(error.message)
+    else onSaved()
+  }
+
+  return (
+    <div style={card}>
+      <div style={label}>Pick a display name</div>
+      <p style={{ ...muted, marginBottom: 12 }}>This is what friends see on the leaderboard. Your email is never shown.</p>
+      <input maxLength={30} placeholder="Display name" value={name} onChange={e => setName(e.target.value)} style={input} />
+      <button onClick={save} disabled={!name.trim()} style={{ ...primaryBtn, opacity: name.trim() ? 1 : 0.6 }}>Save</button>
+      {error && <div style={errorText}>{error}</div>}
+    </div>
+  )
+}
+
+function Board({ userId, lastSynced }) {
+  const [period, setPeriod] = useState('week')
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState(null)
+  const { start, end, title } = periodRange(period)
+  const startKey = format(start, 'yyyy-MM-dd')
+  const endKey = format(end, 'yyyy-MM-dd')
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey }).then(({ data, error }) => {
+      if (cancelled) return
+      if (error) setError(error.message)
+      else { setError(null); setRows(data) }
+    })
+    return () => { cancelled = true }
+  }, [startKey, endKey, lastSynced])
+
+  return (
+    <div style={card}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div style={{ ...label, marginBottom: 0 }}>{title}</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {['week', 'year'].map(p => (
+            <button key={p} onClick={() => setPeriod(p)} style={pill(period === p)}>{p === 'week' ? 'Week' : 'Year'}</button>
+          ))}
+        </div>
+      </div>
+      {error && <div style={errorText}>{error}</div>}
+      {!rows && !error && <div style={muted}>Loading…</div>}
+      {rows && rows.map(r => {
+        const rank = 1 + rows.filter(o => o.total > r.total).length
+        const isMe = r.user_id === userId
+        return (
+          <div key={r.user_id} style={{
+            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6,
+            borderRadius: 'var(--radius-sm)', background: isMe ? 'var(--bg3)' : 'transparent',
+            border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
+          }}>
+            <span style={{ width: 28, textAlign: 'center', fontSize: rank <= 3 ? 18 : 13, color: 'var(--text3)' }}>{MEDALS[rank - 1] || rank}</span>
+            <span style={{ flex: 1, fontSize: 15, color: 'var(--text)' }}>{r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)' }}>{r.total}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function SignedIn({ sync, setDrinks }) {
+  const { userId, status } = sync
+  const [profile, setProfile] = useState(undefined)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [error, setError] = useState(null)
+  const backup = readPresyncBackup()
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle().then(({ data, error }) => {
+      if (cancelled) return
+      if (error) setError(error.message)
+      else setProfile(data)
+    })
+    return () => { cancelled = true }
+  }, [userId, reloadKey])
+
+  const reload = () => setReloadKey(k => k + 1)
+
+  const deleteEverything = async () => {
+    if (!window.confirm('Permanently delete your synced drinks and profile from the server and leave the leaderboard? Drinks on this device are kept.')) return
+    try { await deleteCloudData(userId) } catch (e) { setError(e.message) }
+  }
+
+  const restoreBackup = async () => {
+    if (!window.confirm(`Restore this device to its ${backup.drinks.length} drinks from before the first sync (${format(new Date(backup.savedAt), 'MMM d, yyyy')})? This signs you out.`)) return
+    await supabase.auth.signOut()
+    forgetDeviceLink()
+    setDrinks(backup.drinks)
+  }
+
+  const clearDeviceForAccount = () => {
+    if (!window.confirm('Remove the drinks on this device (they belong to another account) and use this account instead?')) return
+    forgetDeviceLink()
+    setDrinks([])
+  }
+
+  if (status.ownerMismatch) {
+    return (
+      <div style={card}>
+        <div style={label}>Different account</div>
+        <p style={{ ...muted, marginBottom: 14 }}>The drinks on this device were synced to another account, so they won't be mixed into this one. Sign out to keep them, or clear this device to use this account.</p>
+        <button onClick={() => supabase.auth.signOut()} style={{ ...secondaryBtn, marginBottom: 10 }}>Sign out</button>
+        <button onClick={clearDeviceForAccount} style={dangerBtn}>Clear this device & continue</button>
+      </div>
+    )
+  }
+
+  if (error && profile === undefined) return <div style={card}><div style={errorText}>{error}</div></div>
+  if (profile === undefined) return <div style={{ ...card, ...muted }}>Loading…</div>
+  if (profile === null) return <DisplayNameForm userId={userId} onSaved={() => reload()} />
+
+  const syncLine = status.state === 'syncing' ? 'Syncing…'
+    : status.state === 'error' ? `Sync failed: ${status.error}`
+    : status.lastSynced ? `Synced ${format(status.lastSynced, 'h:mm a')}` : 'Not synced yet'
+
+  return (
+    <>
+      <Board userId={userId} lastSynced={status.lastSynced} />
+
+      <div style={card}>
+        <div style={label}>Account</div>
+        <div style={{ ...muted, marginBottom: 4 }}>Signed in as <strong>{profile.display_name}</strong></div>
+        <div style={{ ...muted, marginBottom: 14, color: status.state === 'error' ? 'var(--red)' : 'var(--text3)' }}>{syncLine}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button onClick={sync.syncNow} style={secondaryBtn}>Sync now</button>
+          <button onClick={() => supabase.auth.signOut()} style={secondaryBtn}>Sign out</button>
+          {backup && <button onClick={restoreBackup} style={secondaryBtn}>Restore pre-sync backup</button>}
+          <button onClick={deleteEverything} style={dangerBtn}>Delete my cloud data</button>
+        </div>
+        {error && <div style={errorText}>{error}</div>}
+      </div>
+    </>
+  )
+}
+
+export default function LeaderboardScreen({ sync, setDrinks }) {
+  return (
+    <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 20 }} className="fade-up">
+      {!sync.enabled ? (
+        <div style={{ ...card, ...muted }}>Leaderboard isn't configured for this build.</div>
+      ) : !sync.session ? (
+        <SignIn />
+      ) : (
+        <SignedIn key={sync.userId} sync={sync} setDrinks={setDrinks} />
+      )}
+    </div>
+  )
+}
