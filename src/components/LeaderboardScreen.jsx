@@ -33,24 +33,22 @@ function periodRange(period) {
 
 function SignIn() {
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [step, setStep] = useState('email')
+  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState('signin')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const isSignUp = mode === 'signup'
+  const ready = email.trim() && password.length >= 6
 
-  const sendCode = async () => {
+  const submit = async () => {
     setBusy(true); setError(null)
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin } })
+    const creds = { email: email.trim(), password }
+    const { data, error } = isSignUp
+      ? await supabase.auth.signUp(creds)
+      : await supabase.auth.signInWithPassword(creds)
     setBusy(false)
     if (error) setError(error.message)
-    else setStep('code')
-  }
-
-  const verify = async () => {
-    setBusy(true); setError(null)
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
-    setBusy(false)
-    if (error) setError(error.message)
+    else if (isSignUp && !data.session) setError('Account created, but email confirmation is still turned on in Supabase, so it can’t sign in yet.')
   }
 
   return (
@@ -59,24 +57,41 @@ function SignIn() {
       <p style={{ ...muted, marginBottom: 16 }}>
         Sign in to back up your drinks and compare weekly and yearly totals with friends. Your drinks stay on this device too — signing in is optional.
       </p>
-      {step === 'email' ? (
-        <>
-          <input type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={input} />
-          <button onClick={sendCode} disabled={busy || !email.trim()} style={{ ...primaryBtn, opacity: busy || !email.trim() ? 0.6 : 1 }}>
-            {busy ? 'Sending…' : 'Email me a sign-in code'}
-          </button>
-        </>
-      ) : (
-        <>
-          <p style={{ ...muted, marginBottom: 10 }}>Enter the code sent to <strong>{email}</strong>, or tap the link in the email.</p>
-          <input inputMode="numeric" autoComplete="one-time-code" placeholder="Code" value={code} onChange={e => setCode(e.target.value)} style={{ ...input, textAlign: 'center', letterSpacing: '4px', fontSize: 20 }} />
-          <button onClick={verify} disabled={busy || !code.trim()} style={{ ...primaryBtn, opacity: busy || !code.trim() ? 0.6 : 1, marginBottom: 10 }}>
-            {busy ? 'Checking…' : 'Sign in'}
-          </button>
-          <button onClick={() => { setStep('email'); setCode(''); setError(null) }} style={secondaryBtn}>Use a different email</button>
-        </>
-      )}
+      <input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={input} />
+      <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder={isSignUp ? 'Choose a password (6+ characters)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && submit()} style={input} />
+      <button onClick={submit} disabled={busy || !ready} style={{ ...primaryBtn, opacity: busy || !ready ? 0.6 : 1, marginBottom: 10 }}>
+        {busy ? 'One sec…' : isSignUp ? 'Create account' : 'Sign in'}
+      </button>
+      <button onClick={() => { setMode(isSignUp ? 'signin' : 'signup'); setError(null) }} style={secondaryBtn}>
+        {isSignUp ? 'Have an account? Sign in' : 'New here? Create an account'}
+      </button>
       {error && <div style={errorText}>{error}</div>}
+    </div>
+  )
+}
+
+function ChangePassword() {
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [msg, setMsg] = useState(null)
+
+  const save = async () => {
+    const { error } = await supabase.auth.updateUser({ password })
+    setMsg(error ? error.message : 'Password updated')
+    if (!error) { setPassword(''); setOpen(false) }
+  }
+
+  if (!open) return (
+    <>
+      <button onClick={() => { setOpen(true); setMsg(null) }} style={secondaryBtn}>Change password</button>
+      {msg && <div style={muted}>{msg}</div>}
+    </>
+  )
+  return (
+    <div>
+      <input type="password" autoComplete="new-password" placeholder="New password (6+ characters)" value={password} onChange={e => setPassword(e.target.value)} style={input} />
+      <button onClick={save} disabled={password.length < 6} style={{ ...secondaryBtn, opacity: password.length < 6 ? 0.6 : 1 }}>Save password</button>
+      {msg && <div style={errorText}>{msg}</div>}
     </div>
   )
 }
@@ -218,6 +233,7 @@ function SignedIn({ sync, setDrinks }) {
         <div style={{ ...muted, marginBottom: 14, color: status.state === 'error' ? 'var(--red)' : 'var(--text3)' }}>{syncLine}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button onClick={sync.syncNow} style={secondaryBtn}>Sync now</button>
+          <ChangePassword />
           <button onClick={() => supabase.auth.signOut()} style={secondaryBtn}>Sign out</button>
           {backup && <button onClick={restoreBackup} style={secondaryBtn}>Restore pre-sync backup</button>}
           <button onClick={deleteEverything} style={dangerBtn}>Delete my cloud data</button>
