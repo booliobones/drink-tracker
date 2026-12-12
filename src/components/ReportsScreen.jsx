@@ -293,7 +293,7 @@ export default function ReportsScreen({ drinks, settings }) {
       </div>
 
       {/* Drinking frequency */}
-      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 13, color: 'var(--text)' }}>Drinking days / week</div>
           <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>{uniqueDrinkingDays} day{uniqueDrinkingDays === 1 ? '' : 's'} across {weeksInView} week{weeksInView === 1 ? '' : 's'}</div>

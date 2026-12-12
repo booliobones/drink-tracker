@@ -21,7 +21,7 @@ export default function WeekScreen({ drinks, settings, setSettings }) {
   drinks.filter(d => effectiveDay(d.timestamp) >= weekStart).forEach(d => { typeCounts[d.type] = (typeCounts[d.type] || 0) + 1 })
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
-      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '24px', textAlign: 'center' }}>
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px', textAlign: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px' }}>Week of {format(weekStart, 'MMM d')}</div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -65,7 +65,7 @@ export default function WeekScreen({ drinks, settings, setSettings }) {
         </ResponsiveContainer>
       </div>
       {Object.keys(typeCounts).length > 0 && (
-        <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '20px' }}>
+        <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
           <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>By Type</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {Object.entries(typeCounts).sort((a,b) => b[1]-a[1]).map(([type, count]) => (

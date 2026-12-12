@@ -14,7 +14,7 @@ const NAV = [
   { id: 'week', label: 'This Week', icon: '📊' },
   { id: 'history', label: 'History', icon: '📅' },
   { id: 'reports', label: 'Reports', icon: '📈' },
-  { id: 'leaderboard', label: 'Leaderboard', icon: '🏆' },
+  { id: 'leaderboard', label: 'Board', icon: '🏆' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ]
 
@@ -79,11 +79,10 @@ export default function App() {
         </div>
         <div style={{
           fontSize: 12,
-          color: 'var(--red)',
-          fontWeight: 600,
-          marginTop: 3,
+          color: 'var(--text2)',
+          marginTop: 4,
         }}>
-          ⚠️ that's {daysOfFood.toFixed(1)} days of food, just from drinking
+          About {daysOfFood.toFixed(1)} days of food (at 2,000 cal/day)
         </div>
       </header>
 

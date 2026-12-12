@@ -25,7 +25,7 @@ export default function HistoryScreen({ drinks, deleteDrink }) {
     </div>
   )
   return (
-    <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 28 }} className="fade-up">
+    <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
       {groups.map(group => (
         <div key={format(group.date, 'yyyy-MM-dd')}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
