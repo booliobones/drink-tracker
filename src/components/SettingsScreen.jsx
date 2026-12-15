@@ -1,11 +1,12 @@
 import { useState, useRef } from 'react'
-import { effectiveDay } from '../utils/dayBoundary'
 const PRESETS = [5, 10, 15, 20]
-export default function SettingsScreen({ settings, setSettings, drinks }) {
+export default function SettingsScreen({ settings, setSettings, drinks, sync }) {
   const [saved, setSaved] = useState(false)
   const [localLimit, setLocalLimit] = useState(settings.weeklyLimit)
   const [imported, setImported] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const fileRef = useRef(null)
+  const signedIn = !!sync?.session
 
   const handleSave = () => {
     setSettings({ ...settings, weeklyLimit: Number(localLimit) })
@@ -13,7 +14,7 @@ export default function SettingsScreen({ settings, setSettings, drinks }) {
   }
 
   const handleClear = () => {
-    if (window.confirm('Delete all drink history? This cannot be undone.')) {
+    if (window.confirm('Delete all drinks stored on this device? This cannot be undone.')) {
       localStorage.removeItem('sip_drinks'); window.location.reload()
     }
   }
@@ -79,19 +80,11 @@ export default function SettingsScreen({ settings, setSettings, drinks }) {
         <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>The CDC recommends no more than <strong style={{ color: 'var(--gold)' }}>2 drinks/day</strong> for men or <strong style={{ color: 'var(--gold)' }}>1 drink/day</strong> for women on days you drink — plus a few <strong style={{ color: 'var(--gold)' }}>alcohol-free days</strong> every week.</p>
       </div>
 
-      {/* All time stats */}
-      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
-        <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 14 }}>All Time</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          {[{ label: 'Total logged', value: drinks.length }, { label: 'Drinking days', value: new Set(drinks.map(d => effectiveDay(d.timestamp).toDateString())).size }].map(stat => (
-            <div key={stat.label} style={{ textAlign: 'center' }}>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 900, color: 'var(--gold)' }}>{stat.value}</div>
-              <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{stat.label}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <button onClick={() => setShowAdvanced(s => !s)} style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 13, cursor: 'pointer', padding: '4px 0' }}>
+        {showAdvanced ? 'Hide advanced ▴' : 'Advanced ▾'}
+      </button>
 
+      {showAdvanced && (<>
       {/* Backup & Restore */}
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
         <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 6 }}>Backup & Restore</div>
@@ -112,11 +105,21 @@ export default function SettingsScreen({ settings, setSettings, drinks }) {
       {/* Danger zone */}
       <div style={{ border: '1px solid #3a1010', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
         <div style={{ fontSize: 13, color: '#7a3030', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 12 }}>Danger Zone</div>
-        <button onClick={handleClear} style={{ width: '100%', padding: '13px', borderRadius: 'var(--radius-sm)', border: '1px solid #5a2020', background: 'transparent', color: '#c05050', fontSize: 14, cursor: 'pointer' }}>Clear All History</button>
+        {signedIn ? (
+          <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.5 }}>
+            You're signed in, so clearing this device would just re-download your drinks. To remove your data everywhere, use Board → Account settings → Delete my cloud data.
+          </p>
+        ) : (
+          <>
+            <button onClick={handleClear} style={{ width: '100%', padding: '13px', borderRadius: 'var(--radius-sm)', border: '1px solid #5a2020', background: 'transparent', color: '#c05050', fontSize: 14, cursor: 'pointer' }}>Clear this device</button>
+            <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.5, marginTop: 8 }}>Removes drinks stored on this phone. If you've synced before, your cloud copy is kept and comes back when you sign in.</p>
+          </>
+        )}
       </div>
+      </>)}
 
       <div style={{ textAlign: 'center', paddingBottom: 8 }}>
-        <p style={{ fontSize: 12, color: 'var(--text3)' }}>SipTracker Beta · Data stored on this device only</p>
+        <p style={{ fontSize: 12, color: 'var(--text3)' }}>SipTracker Beta · {signedIn ? 'Data on this device, backed up to your account' : 'Data stored on this device only'}</p>
       </div>
     </div>
   )

@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react'
 import LogScreen from './components/LogScreen.jsx'
-import WeekScreen from './components/WeekScreen.jsx'
 import HistoryScreen from './components/HistoryScreen.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
 import ReportsScreen from './components/ReportsScreen.jsx'
@@ -11,10 +10,9 @@ import { recordDeletion } from './sync/sync.js'
 
 const NAV = [
   { id: 'log', label: 'Log', icon: '🥂' },
-  { id: 'week', label: 'This Week', icon: '📊' },
-  { id: 'history', label: 'History', icon: '📅' },
   { id: 'reports', label: 'Reports', icon: '📈' },
   { id: 'leaderboard', label: 'Board', icon: '🏆' },
+  { id: 'history', label: 'History', icon: '📅' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ]
 
@@ -49,7 +47,7 @@ export default function App() {
     setDrinks(prev => prev.filter(d => d.id !== id))
   }
 
-  const screens = { log: LogScreen, week: WeekScreen, history: HistoryScreen, reports: ReportsScreen, leaderboard: LeaderboardScreen, settings: SettingsScreen }
+  const screens = { log: LogScreen, history: HistoryScreen, reports: ReportsScreen, leaderboard: LeaderboardScreen, settings: SettingsScreen }
   const Screen = screens[tab]
 
   return (

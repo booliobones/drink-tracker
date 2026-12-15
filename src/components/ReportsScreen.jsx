@@ -8,10 +8,12 @@ import {
 import { effectiveDay } from '../utils/dayBoundary'
 import { DRINK_TYPES, DRINK_COLORS, DRINK_EMOJI } from '../utils/drinkTypes'
 import DayView from './DayView'
+import WeekView from './WeekView'
+import { reportStats } from '../utils/reportStats'
 
 const VIEWS = [
   { id: 'day', label: 'Day' },
-  { id: '4week', label: '4 Weeks' },
+  { id: 'week', label: 'Week' },
   { id: 'month', label: 'Month' },
   { id: 'year', label: 'Year' },
   { id: 'alltime', label: 'All Time' },
@@ -48,7 +50,7 @@ function buildData(drinks, view, offsetMonth, offsetYear) {
   let { start, end } = weekRangeFor(view, today, offsetMonth, offsetYear)
 
   if (view === 'alltime') {
-    if (!drinks.length) return { data: [], rangeStart: today, rangeEnd: today }
+    if (!drinks.length) return { data: [] }
     const sorted = [...drinks].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
     start = startOfWeek(effectiveDay(sorted[0].timestamp), { weekStartsOn: 1 })
   }
@@ -66,14 +68,15 @@ function buildData(drinks, view, offsetMonth, offsetYear) {
       isFirstOfMonth: getDate(ws) <= 7,
       isFirstOfYear: getMonth(ws) === 0 && getDate(ws) <= 7,
       total: wd.length,
+      weekStart: ws,
+      start: clampedStart,
+      end: clampedEnd,
     }
     DRINK_TYPES.forEach(t => { entry[t] = wd.filter(d => d.type === t).length })
     return entry
   })
 
-  const lastWeekEnd = weeks.length ? endOfWeek(weeks[weeks.length - 1], { weekStartsOn: 1 }) : end
-  const rangeEnd = lastWeekEnd > end ? end : lastWeekEnd
-  return { data, rangeStart: start, rangeEnd }
+  return { data }
 }
 
 const CustomTooltip = ({ active, payload, label, limit }) => {
@@ -122,7 +125,8 @@ const YearTick = ({ x, y, payload, data }) => {
 }
 
 export default function ReportsScreen({ drinks, settings }) {
-  const [view, setView] = useState('4week')
+  const [view, setView] = useState('week')
+  const [weekSpan, setWeekSpan] = useState(1)
   const [offsetMonth, setOffsetMonth] = useState(0)
   const [offsetYear, setOffsetYear] = useState(0)
 
@@ -135,45 +139,52 @@ export default function ReportsScreen({ drinks, settings }) {
   )
 
   const viewSelector = (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${VIEWS.length}, 1fr)`, gap: 8 }}>
-      {VIEWS.map(v => (
-        <button key={v.id} onClick={() => { setView(v.id); setOffsetMonth(0); setOffsetYear(0) }} style={{
-          background: view === v.id ? 'var(--gold)' : 'var(--card)',
-          color: view === v.id ? '#111' : 'var(--text2)',
-          border: '1px solid',
-          borderColor: view === v.id ? 'var(--gold)' : 'var(--border)',
-          borderRadius: 'var(--radius-sm)',
-          padding: '10px 4px', fontSize: 12, fontWeight: 600,
-          fontFamily: 'var(--font-body)', cursor: 'pointer', transition: 'all 0.18s',
-        }}>{v.label}</button>
-      ))}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${VIEWS.length}, 1fr)`, gap: 8 }}>
+        {VIEWS.map(v => (
+          <button key={v.id} onClick={() => { setView(v.id); setOffsetMonth(0); setOffsetYear(0) }} style={{
+            background: view === v.id ? 'var(--gold)' : 'var(--card)',
+            color: view === v.id ? '#111' : 'var(--text2)',
+            border: '1px solid',
+            borderColor: view === v.id ? 'var(--gold)' : 'var(--border)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '10px 4px', fontSize: 12, fontWeight: 600,
+            fontFamily: 'var(--font-body)', cursor: 'pointer', transition: 'all 0.18s',
+          }}>{v.label}</button>
+        ))}
+      </div>
+      {view === 'week' && (
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
+          {[1, 4].map(n => (
+            <button key={n} onClick={() => setWeekSpan(n)} style={{
+              fontSize: 11, padding: '4px 12px', borderRadius: 999, cursor: 'pointer',
+              border: '1px solid', borderColor: weekSpan === n ? 'var(--gold)' : 'var(--border)',
+              background: weekSpan === n ? 'var(--gold)' : 'transparent',
+              color: weekSpan === n ? '#111' : 'var(--text3)', fontFamily: 'var(--font-body)', fontWeight: 600,
+            }}>{n} wk</button>
+          ))}
+        </div>
+      )}
     </div>
   )
 
-  if (view === 'day') return (
+  if (view === 'day' || (view === 'week' && weekSpan === 1)) return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
       {viewSelector}
-      <DayView drinks={drinks} />
+      {view === 'day' ? <DayView drinks={drinks} /> : <WeekView drinks={drinks} limit={settings.weeklyLimit} />}
     </div>
   )
 
   const today = effectiveDay(new Date())
-  const { data, rangeStart, rangeEnd } = buildData(drinks, view, offsetMonth, offsetYear)
+  const rangeView = view === 'week' ? '4week' : view
+  const { data } = buildData(drinks, rangeView, offsetMonth, offsetYear)
   const limit = settings.weeklyLimit
 
   const currentMonthLabel = format(addMonths(new Date(today.getFullYear(), today.getMonth(), 1), offsetMonth), 'MMMM yyyy')
   const currentYearLabel = String(today.getFullYear() + offsetYear)
 
   const totalInView = data.reduce((sum, w) => sum + w.total, 0)
-  const weeksInView = data.length || 1
-  const avgPerWeek = (totalInView / weeksInView).toFixed(1)
-  const weeksOverLimit = data.filter(w => w.total > limit).length
-  const best = data.reduce((b, w) => w.total < b.total ? w : b, data[0] || { total: 0 })
-  const worst = data.reduce((b, w) => w.total > b.total ? w : b, data[0] || { total: 0 })
-
-  const drinksInRange = drinks.filter(d => { const t = effectiveDay(d.timestamp); return t >= rangeStart && t <= rangeEnd })
-  const uniqueDrinkingDays = new Set(drinksInRange.map(d => format(effectiveDay(d.timestamp), 'yyyy-MM-dd'))).size
-  const daysPerWeek = (uniqueDrinkingDays / weeksInView).toFixed(1)
+  const stats = reportStats(data, drinks, limit)
 
   const typeTotals = {}
   DRINK_TYPES.forEach(t => { typeTotals[t] = data.reduce((sum, w) => sum + (w[t] || 0), 0) })
@@ -289,10 +300,10 @@ export default function ReportsScreen({ drinks, settings }) {
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {[
-          { label: 'Avg / week', value: avgPerWeek, sub: limitLabel, color: avgPerWeek > limit ? 'var(--red)' : 'var(--gold)' },
-          { label: 'Weeks over limit', value: weeksOverLimit, sub: `of ${data.length}`, color: weeksOverLimit > 0 ? 'var(--red)' : 'var(--green)' },
-          { label: 'Lightest week', value: best.total, sub: best.label || '—', color: 'var(--green)' },
-          { label: 'Heaviest week', value: worst.total, sub: worst.label || '—', color: worst.total > limit ? 'var(--red)' : 'var(--amber)' },
+          { label: 'Avg / week', value: stats.avg === null ? '—' : stats.avg.toFixed(1), sub: limitLabel, color: stats.avg > limit ? 'var(--red)' : 'var(--gold)' },
+          { label: 'Weeks over limit', value: stats.overLimit, sub: `of ${stats.weeksSinceStart}`, color: stats.overLimit > 0 ? 'var(--red)' : 'var(--green)' },
+          { label: 'Lightest full week', value: stats.lightest ? stats.lightest.total : '—', sub: stats.lightest ? stats.lightest.label : 'none finished yet', color: 'var(--green)' },
+          { label: 'Heaviest week', value: stats.heaviest ? stats.heaviest.total : '—', sub: stats.heaviest?.label || '—', color: stats.heaviest?.total > limit ? 'var(--red)' : 'var(--amber)' },
         ].map(stat => (
           <div key={stat.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '16px', textAlign: 'center' }}>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 900, color: stat.color, lineHeight: 1 }}>{stat.value}</div>
@@ -306,9 +317,9 @@ export default function ReportsScreen({ drinks, settings }) {
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 13, color: 'var(--text)' }}>Drinking days / week</div>
-          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>{uniqueDrinkingDays} day{uniqueDrinkingDays === 1 ? '' : 's'} across {weeksInView} week{weeksInView === 1 ? '' : 's'}</div>
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>{stats.drinkingDays} day{stats.drinkingDays === 1 ? '' : 's'} in {stats.daysCounted} day{stats.daysCounted === 1 ? '' : 's'}</div>
         </div>
-        <div style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{daysPerWeek}</div>
+        <div style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{stats.daysPerWeek === null ? '—' : stats.daysPerWeek.toFixed(1)}</div>
       </div>
 
       {/* Type breakdown */}

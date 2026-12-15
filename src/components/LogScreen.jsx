@@ -56,8 +56,13 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: 'var(--text2)' }}>This Week</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: 'var(--text2)' }}>This Week</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>
+              {weekCount}<span style={{ fontSize: 13, color: 'var(--text2)', marginLeft: 3 }}>/ {settings.weeklyLimit}</span>
+            </span>
+          </div>
           <div style={{ display: 'flex', gap: 6 }}>
             {['count', 'frequency'].map(mode => (
               <button key={mode} onClick={() => setSettings({ ...settings, weekView: mode })} style={{
@@ -74,15 +79,10 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
           <WeekFrequencyTable drinks={drinks} compact />
         ) : (
           <>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>
-                {weekCount}<span style={{ fontSize: 15, color: 'var(--text2)', marginLeft: 4 }}>/ {settings.weeklyLimit}</span>
-              </span>
-            </div>
             <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 6, overflow: 'hidden' }}>
               <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 99, transition: 'width 0.5s ease' }} />
             </div>
-            <div style={{ marginTop: 8, fontSize: 13, color: status.color }}>
+            <div style={{ marginTop: 6, fontSize: 13, color: status.color }}>
               {status.text}
             </div>
           </>
@@ -93,8 +93,8 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
         <p style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 14 }}>What are you having?</p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           {DRINK_TYPES.map(drink => (
-            <button key={drink.id} onClick={() => setSelected(drink.id)} style={{ background: selected === drink.id ? `${drink.color}22` : 'var(--card)', border: `2px solid ${selected === drink.id ? drink.color : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '20px 16px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transition: 'all 0.18s ease', transform: selected === drink.id ? 'scale(0.97)' : 'scale(1)' }}>
-              <span style={{ fontSize: 36 }}>{drink.emoji}</span>
+            <button key={drink.id} onClick={() => setSelected(drink.id)} style={{ background: selected === drink.id ? `${drink.color}22` : 'var(--card)', border: `2px solid ${selected === drink.id ? drink.color : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '14px 12px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, transition: 'all 0.18s ease', transform: selected === drink.id ? 'scale(0.97)' : 'scale(1)' }}>
+              <span style={{ fontSize: 30 }}>{drink.emoji}</span>
               <span style={{ fontSize: 14, fontWeight: 500, color: selected === drink.id ? drink.color : 'var(--text2)', fontFamily: 'var(--font-body)' }}>{drink.label}</span>
             </button>
           ))}

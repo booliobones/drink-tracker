@@ -26,13 +26,13 @@ function hourlyBuckets(dayDrinks) {
   return buckets
 }
 
-function HourTooltip({ active, payload }) {
+export function StackTooltip({ active, payload, title }) {
   if (!active || !payload?.length) return null
   const b = payload[0].payload
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, marginBottom: 6, color: 'var(--text)' }}>
-        {longHour(b.hour)} – {longHour((b.hour + 1) % 24)}
+        {title(b)}
       </div>
       {b.total === 0 ? (
         <div style={{ color: 'var(--text3)' }}>No drinks</div>
@@ -77,9 +77,25 @@ export default function DayView({ drinks }) {
     <>
       <div style={{ ...card, borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px' }}>
         <button onClick={() => setDay(d => addDays(d, -1))} style={{ background: 'none', border: 'none', color: 'var(--gold)', fontSize: 22, cursor: 'pointer', padding: '0 8px' }}>‹</button>
-        <span style={{ fontFamily: 'var(--font-display)', fontSize: 16, color: 'var(--text)' }}>
-          {isSameDay(day, today) ? 'Today' : format(day, 'EEE, MMM d')}
-        </span>
+        {/* Tapping the label opens the native date picker (an invisible date input sits on top). */}
+        <label style={{ position: 'relative', fontFamily: 'var(--font-display)', fontSize: 16, color: 'var(--text)', cursor: 'pointer' }}>
+          {isSameDay(day, today) ? 'Today' : format(day, day.getFullYear() === today.getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}
+          <span style={{ fontSize: 11, color: 'var(--gold)', marginLeft: 6 }}>▾</span>
+          <input
+            type="date"
+            aria-label="Pick a day"
+            onClick={e => { try { e.currentTarget.showPicker?.() } catch { /* not supported */ } }}
+            value={format(day, 'yyyy-MM-dd')}
+            max={format(today, 'yyyy-MM-dd')}
+            onChange={e => {
+              if (!e.target.value) return
+              const [y, m, d] = e.target.value.split('-').map(Number)
+              const picked = new Date(y, m - 1, d)
+              setDay(picked > today ? today : picked)
+            }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+          />
+        </label>
         <button onClick={() => canGoForward && setDay(d => addDays(d, 1))} style={{ background: 'none', border: 'none', color: canGoForward ? 'var(--gold)' : 'var(--text3)', fontSize: 22, cursor: canGoForward ? 'pointer' : 'default', padding: '0 8px' }}>›</button>
       </div>
 
@@ -93,7 +109,7 @@ export default function DayView({ drinks }) {
             <XAxis dataKey="key" tickFormatter={k => data[k].tick} interval={0}
               tick={{ fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }} axisLine={false} tickLine={false} />
             <YAxis allowDecimals={false} tick={{ fill: 'var(--text3)', fontSize: 10, fontFamily: 'DM Sans' }} axisLine={false} tickLine={false} width={24} />
-            <Tooltip content={<HourTooltip />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
+            <Tooltip content={<StackTooltip title={b => `${longHour(b.hour)} – ${longHour((b.hour + 1) % 24)}`} />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
             {DRINK_TYPES.map(type => (
               <Bar key={type} dataKey={type} stackId="a" fill={DRINK_COLORS[type]}
                 radius={type === 'shot' ? [3, 3, 0, 0] : [0, 0, 0, 0]} />
