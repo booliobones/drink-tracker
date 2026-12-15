@@ -79,3 +79,48 @@ $$;
 
 revoke execute on function public.get_weeks_won(date, date) from public, anon;
 grant execute on function public.get_weeks_won(date, date) to authenticated;
+
+-- Hall of fame: one all-time holder per record. Ties go to whoever set it first.
+-- Dry streaks only count gaps between two drinking days, so an account that stops logging can't win it.
+create function public.get_hall_of_fame()
+returns table (record text, user_id uuid, display_name text, value int, start_date date, end_date date)
+language sql security definer set search_path = public stable as $$
+  with live as (
+    select d.user_id, d.type, d.effective_date
+    from drinks d join profiles p on p.id = d.user_id
+    where d.deleted_at is null
+  ),
+  days as (
+    select user_id, effective_date as day, count(*) as n, count(*) filter (where type = 'shot') as shots
+    from live group by 1, 2
+  ),
+  weeks as (
+    select user_id, date_trunc('week', effective_date::timestamp)::date as wk, count(*) as n
+    from live group by 1, 2
+  ),
+  islands as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp from days
+  ),
+  streaks as (
+    select user_id, min(day) as s, max(day) as e, count(*) as n from islands group by user_id, grp
+  ),
+  gaps as (
+    select user_id, day + 1 as s, lead(day) over (partition by user_id order by day) - 1 as e from days
+  ),
+  candidates as (
+    select 'day' as record, user_id, n::int as value, day as s, day as e from days
+    union all select 'week', user_id, n::int, wk, wk + 6 from weeks
+    union all select 'drink_streak', user_id, n::int, s, e from streaks
+    union all select 'dry_streak', user_id, (e - s + 1)::int, s, e from gaps where e >= s
+    union all select 'shots', user_id, shots::int, day, day from days where shots > 0
+  ),
+  ranked as (
+    select c.*, row_number() over (partition by c.record order by c.value desc, c.s, c.user_id) as rn from candidates c
+  )
+  select r.record, r.user_id, p.display_name, r.value, r.s, r.e
+  from ranked r join profiles p on p.id = r.user_id
+  where r.rn = 1 and auth.uid() is not null;
+$$;
+
+revoke execute on function public.get_hall_of_fame() from public, anon;
+grant execute on function public.get_hall_of_fame() to authenticated;

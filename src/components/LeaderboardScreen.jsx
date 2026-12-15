@@ -28,7 +28,76 @@ function periodRange(period) {
     const start = startOfWeek(today, { weekStartsOn: 1 })
     return { start, end: addDays(start, 6), title: `Week of ${format(start, 'MMM d')}` }
   }
+  if (period === 'hof') return { start: today, end: today, title: 'Hall of Fame' }
   return { start: startOfYear(today), end: endOfYear(today), title: format(today, 'yyyy') }
+}
+
+const HOF_RECORDS = [
+  { id: 'day', emoji: '🍻', title: 'Most drinks in a day', unit: 'drinks' },
+  { id: 'week', emoji: '📆', title: 'Most drinks in a week', unit: 'drinks' },
+  { id: 'shots', emoji: '🥃', title: 'Most shots in a night', unit: 'shots' },
+  { id: 'drink_streak', emoji: '🔥', title: 'Longest drinking streak', unit: 'days' },
+  { id: 'dry_streak', emoji: '🌿', title: 'Longest dry streak', unit: 'days' },
+]
+
+// Supabase returns dates as 'yyyy-MM-dd'; parse as local dates so they don't shift a day.
+const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
+function recordDates(r) {
+  const s = parseDay(r.start_date), e = parseDay(r.end_date)
+  if (r.start_date === r.end_date) return format(s, 'MMM d, yyyy')
+  if (r.record === 'week') return `Week of ${format(s, 'MMM d, yyyy')}`
+  return s.getFullYear() === e.getFullYear()
+    ? `${format(s, 'MMM d')} – ${format(e, 'MMM d, yyyy')}`
+    : `${format(s, 'MMM d, yyyy')} – ${format(e, 'MMM d, yyyy')}`
+}
+
+function HallOfFame({ userId, lastSynced }) {
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc('get_hall_of_fame').then(({ data, error }) => {
+      if (cancelled) return
+      if (error) setError(error.message)
+      else { setError(null); setRows(data) }
+    })
+    return () => { cancelled = true }
+  }, [lastSynced])
+
+  if (error) return <div style={errorText}>{error}</div>
+  if (!rows) return <div style={muted}>Loading…</div>
+  return (
+    <>
+      {HOF_RECORDS.map(rec => {
+        const r = rows.find(x => x.record === rec.id)
+        const isMe = r?.user_id === userId
+        return (
+          <div key={rec.id} style={{
+            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6,
+            borderRadius: 'var(--radius-sm)', background: isMe ? 'var(--bg3)' : 'transparent',
+            border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
+          }}>
+            <span style={{ width: 28, textAlign: 'center', fontSize: 20 }}>{rec.emoji}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, color: 'var(--text3)' }}>{rec.title}</div>
+              <div style={{ fontSize: 15, color: 'var(--text)' }}>
+                {r ? r.display_name : '—'}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
+              </div>
+              {r && <div style={{ fontSize: 11, color: 'var(--text3)' }}>{recordDates(r)}</div>}
+            </div>
+            {r && (
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{r.value}</div>
+                <div style={{ fontSize: 10, color: 'var(--text3)' }}>{rec.unit}</div>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <div style={{ ...muted, fontSize: 11, marginTop: 4 }}>All-time · ties go to whoever set it first · dry streaks count days between two drinking days</div>
+    </>
+  )
 }
 
 function SignIn() {
@@ -124,6 +193,7 @@ function Board({ userId, lastSynced }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
   const { start, end, title } = periodRange(period)
+  const isHof = period === 'hof'
   const showWeeksWon = period === 'year' && metric === 'weeks'
   // Weeks won only counts finished weeks, so the range stops at last Sunday.
   const lastSunday = addDays(startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 }), -1)
@@ -132,6 +202,7 @@ function Board({ userId, lastSynced }) {
   const endKey = format(showWeeksWon ? lastSunday : end, 'yyyy-MM-dd')
 
   useEffect(() => {
+    if (isHof) return
     let cancelled = false
     const query = showWeeksWon
       ? supabase.rpc('get_weeks_won', { p_start: startKey, p_end: endKey })
@@ -142,15 +213,15 @@ function Board({ userId, lastSynced }) {
       else { setError(null); setRows(showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
     })
     return () => { cancelled = true }
-  }, [showWeeksWon, startKey, endKey, lastSynced])
+  }, [isHof, showWeeksWon, startKey, endKey, lastSynced])
 
   return (
     <div style={card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div style={{ ...label, marginBottom: 0 }}>{title}</div>
         <div style={{ display: 'flex', gap: 6 }}>
-          {['week', 'year'].map(p => (
-            <button key={p} onClick={() => setPeriod(p)} style={pill(period === p)}>{p === 'week' ? 'Week' : 'Year'}</button>
+          {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF']].map(([p, text]) => (
+            <button key={p} onClick={() => setPeriod(p)} style={pill(period === p)}>{text}</button>
           ))}
         </div>
       </div>
@@ -164,9 +235,10 @@ function Board({ userId, lastSynced }) {
           {showWeeksWon && <span style={{ fontSize: 11, color: 'var(--text3)' }}>of {completedWeeks} · ties all win</span>}
         </div>
       )}
-      {error && <div style={errorText}>{error}</div>}
-      {!rows && !error && <div style={muted}>Loading…</div>}
-      {rows && rows.map(r => {
+      {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
+      {!isHof && error && <div style={errorText}>{error}</div>}
+      {!isHof && !rows && !error && <div style={muted}>Loading…</div>}
+      {!isHof && rows && rows.map(r => {
         const rank = 1 + rows.filter(o => o.total > r.total).length
         const isMe = r.user_id === userId
         return (
