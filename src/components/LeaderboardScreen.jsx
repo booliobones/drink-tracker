@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { startOfWeek, addDays, startOfYear, endOfYear, format } from 'date-fns'
+import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
@@ -120,21 +120,29 @@ function DisplayNameForm({ userId, onSaved }) {
 
 function Board({ userId, lastSynced }) {
   const [period, setPeriod] = useState('week')
+  const [metric, setMetric] = useState('drinks')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
   const { start, end, title } = periodRange(period)
+  const showWeeksWon = period === 'year' && metric === 'weeks'
+  // Weeks won only counts finished weeks, so the range stops at last Sunday.
+  const lastSunday = addDays(startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 }), -1)
+  const completedWeeks = lastSunday < start ? 0 : eachWeekOfInterval({ start, end: lastSunday }, { weekStartsOn: 1 }).length
   const startKey = format(start, 'yyyy-MM-dd')
-  const endKey = format(end, 'yyyy-MM-dd')
+  const endKey = format(showWeeksWon ? lastSunday : end, 'yyyy-MM-dd')
 
   useEffect(() => {
     let cancelled = false
-    supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey }).then(({ data, error }) => {
+    const query = showWeeksWon
+      ? supabase.rpc('get_weeks_won', { p_start: startKey, p_end: endKey })
+      : supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey })
+    query.then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else { setError(null); setRows(data) }
+      else { setError(null); setRows(showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
     })
     return () => { cancelled = true }
-  }, [startKey, endKey, lastSynced])
+  }, [showWeeksWon, startKey, endKey, lastSynced])
 
   return (
     <div style={card}>
@@ -146,6 +154,16 @@ function Board({ userId, lastSynced }) {
           ))}
         </div>
       </div>
+      {period === 'year' && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[['drinks', 'Total drinks'], ['weeks', 'Weeks won']].map(([m, text]) => (
+              <button key={m} onClick={() => setMetric(m)} style={pill(metric === m)}>{text}</button>
+            ))}
+          </div>
+          {showWeeksWon && <span style={{ fontSize: 11, color: 'var(--text3)' }}>of {completedWeeks} · ties all win</span>}
+        </div>
+      )}
       {error && <div style={errorText}>{error}</div>}
       {!rows && !error && <div style={muted}>Loading…</div>}
       {rows && rows.map(r => {

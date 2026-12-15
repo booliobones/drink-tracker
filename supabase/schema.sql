@@ -52,3 +52,30 @@ $$;
 
 revoke execute on function public.get_leaderboard(date, date) from public, anon;
 grant execute on function public.get_leaderboard(date, date) to authenticated;
+
+-- Weeks (Monday start) in the range where each person had the most drinks; ties all get the win.
+create function public.get_weeks_won(p_start date, p_end date)
+returns table (user_id uuid, display_name text, weeks_won bigint)
+language sql security definer set search_path = public stable as $$
+  with weekly as (
+    select d.user_id, date_trunc('week', d.effective_date::timestamp)::date as week, count(*) as n
+    from drinks d
+    where d.deleted_at is null
+      and d.effective_date between p_start and p_end
+    group by 1, 2
+  ),
+  winners as (
+    select w.user_id, w.week
+    from weekly w
+    where w.n = (select max(x.n) from weekly x where x.week = w.week)
+  )
+  select p.id, p.display_name, count(wi.week)
+  from profiles p
+  left join winners wi on wi.user_id = p.id
+  where auth.uid() is not null
+  group by p.id, p.display_name
+  order by 3 desc, p.display_name;
+$$;
+
+revoke execute on function public.get_weeks_won(date, date) from public, anon;
+grant execute on function public.get_weeks_won(date, date) to authenticated;
