@@ -1,19 +1,22 @@
-import { format, isToday, isYesterday, isSameWeek } from 'date-fns'
-const DRINK_EMOJI = { beer: '🍺', wine: '🍷', cocktail: '🍸', shot: '🥃' }
-const DRINK_COLOR = { beer: '#d4a017', wine: '#8b2252', cocktail: '#2980b9', shot: '#c0392b' }
+import { format, isSameDay, isSameWeek, subDays } from 'date-fns'
+import { effectiveDay } from '../utils/dayBoundary'
+import { DRINK_EMOJI, DRINK_COLORS } from '../utils/drinkTypes'
+
 function groupByDay(drinks) {
   const groups = {}
-  ;[...drinks].reverse().forEach(d => {
-    const key = format(new Date(d.timestamp), 'yyyy-MM-dd')
-    if (!groups[key]) groups[key] = { date: new Date(d.timestamp), items: [] }
+  ;[...drinks].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).forEach(d => {
+    const day = effectiveDay(d.timestamp)
+    const key = format(day, 'yyyy-MM-dd')
+    if (!groups[key]) groups[key] = { date: day, items: [] }
     groups[key].items.push(d)
   })
   return Object.values(groups)
 }
 function dayLabel(date) {
-  if (isToday(date)) return 'Today'
-  if (isYesterday(date)) return 'Yesterday'
-  if (isSameWeek(date, new Date())) return format(date, 'EEEE')
+  const today = effectiveDay(new Date())
+  if (isSameDay(date, today)) return 'Today'
+  if (isSameDay(date, subDays(today, 1))) return 'Yesterday'
+  if (isSameWeek(date, today, { weekStartsOn: 1 })) return format(date, 'EEEE')
   return format(date, 'EEEE, MMM d')
 }
 export default function HistoryScreen({ drinks, deleteDrink }) {
@@ -34,7 +37,7 @@ export default function HistoryScreen({ drinks, deleteDrink }) {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {group.items.map(drink => (
-              <div key={drink.id} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderLeft: `3px solid ${DRINK_COLOR[drink.type]}`, borderRadius: 'var(--radius-sm)', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div key={drink.id} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderLeft: `3px solid ${DRINK_COLORS[drink.type]}`, borderRadius: 'var(--radius-sm)', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ fontSize: 24, flexShrink: 0 }}>{DRINK_EMOJI[drink.type]}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', textTransform: 'capitalize' }}>{drink.type}</div>
