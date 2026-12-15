@@ -1,4 +1,4 @@
-const DAY_CUTOFF_HOURS = 2
+export const DAY_CUTOFF_HOURS = 2
 
 // A drink logged before 2am belongs to the previous calendar day
 // (e.g. 1am Sunday counts as Saturday night). Use this instead of

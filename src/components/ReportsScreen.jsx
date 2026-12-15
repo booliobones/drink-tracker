@@ -6,11 +6,11 @@ import {
   getMonth, getDate, startOfYear
 } from 'date-fns'
 import { effectiveDay } from '../utils/dayBoundary'
+import { DRINK_TYPES, DRINK_COLORS, DRINK_EMOJI } from '../utils/drinkTypes'
+import DayView from './DayView'
 
-const DRINK_COLORS = { beer: '#d4a017', wine: '#8b2252', cocktail: '#2980b9', shot: '#c0392b' }
-const DRINK_TYPES = ['beer', 'wine', 'cocktail', 'shot']
-const DRINK_EMOJI = { beer: '🍺', wine: '🍷', cocktail: '🍸', shot: '🥃' }
 const VIEWS = [
+  { id: 'day', label: 'Day' },
   { id: '4week', label: '4 Weeks' },
   { id: 'month', label: 'Month' },
   { id: 'year', label: 'Year' },
@@ -126,13 +126,6 @@ export default function ReportsScreen({ drinks, settings }) {
   const [offsetMonth, setOffsetMonth] = useState(0)
   const [offsetYear, setOffsetYear] = useState(0)
 
-  const today = effectiveDay(new Date())
-  const { data, rangeStart, rangeEnd } = buildData(drinks, view, offsetMonth, offsetYear)
-  const limit = settings.weeklyLimit
-
-  const currentMonthLabel = format(addMonths(new Date(today.getFullYear(), today.getMonth(), 1), offsetMonth), 'MMMM yyyy')
-  const currentYearLabel = String(today.getFullYear() + offsetYear)
-
   if (!drinks.length) return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, color: 'var(--text3)' }}>
       <span style={{ fontSize: 48 }}>📈</span>
@@ -140,6 +133,36 @@ export default function ReportsScreen({ drinks, settings }) {
       <p style={{ fontSize: 13 }}>Log some drinks to see your reports</p>
     </div>
   )
+
+  const viewSelector = (
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${VIEWS.length}, 1fr)`, gap: 8 }}>
+      {VIEWS.map(v => (
+        <button key={v.id} onClick={() => { setView(v.id); setOffsetMonth(0); setOffsetYear(0) }} style={{
+          background: view === v.id ? 'var(--gold)' : 'var(--card)',
+          color: view === v.id ? '#111' : 'var(--text2)',
+          border: '1px solid',
+          borderColor: view === v.id ? 'var(--gold)' : 'var(--border)',
+          borderRadius: 'var(--radius-sm)',
+          padding: '10px 4px', fontSize: 12, fontWeight: 600,
+          fontFamily: 'var(--font-body)', cursor: 'pointer', transition: 'all 0.18s',
+        }}>{v.label}</button>
+      ))}
+    </div>
+  )
+
+  if (view === 'day') return (
+    <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
+      {viewSelector}
+      <DayView drinks={drinks} />
+    </div>
+  )
+
+  const today = effectiveDay(new Date())
+  const { data, rangeStart, rangeEnd } = buildData(drinks, view, offsetMonth, offsetYear)
+  const limit = settings.weeklyLimit
+
+  const currentMonthLabel = format(addMonths(new Date(today.getFullYear(), today.getMonth(), 1), offsetMonth), 'MMMM yyyy')
+  const currentYearLabel = String(today.getFullYear() + offsetYear)
 
   const totalInView = data.reduce((sum, w) => sum + w.total, 0)
   const weeksInView = data.length || 1
@@ -168,20 +191,7 @@ export default function ReportsScreen({ drinks, settings }) {
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
 
-      {/* View selector */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-        {VIEWS.map(v => (
-          <button key={v.id} onClick={() => { setView(v.id); setOffsetMonth(0); setOffsetYear(0) }} style={{
-            background: view === v.id ? 'var(--gold)' : 'var(--card)',
-            color: view === v.id ? '#111' : 'var(--text2)',
-            border: '1px solid',
-            borderColor: view === v.id ? 'var(--gold)' : 'var(--border)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '10px 4px', fontSize: 12, fontWeight: 600,
-            fontFamily: 'var(--font-body)', cursor: 'pointer', transition: 'all 0.18s',
-          }}>{v.label}</button>
-        ))}
-      </div>
+      {viewSelector}
 
       {/* Month navigator */}
       {view === 'month' && (
