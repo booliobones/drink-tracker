@@ -43,7 +43,7 @@ export default function App() {
 
   const sync = useSync(drinks, setDrinks)
 
-  const addDrink = (drink) => setDrinks(prev => [...prev, { id: Date.now(), ...drink, timestamp: new Date().toISOString() }])
+  const addDrink = (drink) => setDrinks(prev => [...prev, { id: Date.now(), timestamp: new Date().toISOString(), ...drink }])
   const deleteDrink = (id) => {
     recordDeletion(id)
     setDrinks(prev => prev.filter(d => d.id !== id))

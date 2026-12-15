@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { startOfWeek } from 'date-fns'
+import { startOfWeek, format, subHours } from 'date-fns'
 import { effectiveDay } from '../utils/dayBoundary'
 import WeekFrequencyTable from './WeekFrequencyTable'
 
@@ -29,6 +29,13 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   const [selected, setSelected] = useState(null)
   const [description, setDescription] = useState('')
   const [logged, setLogged] = useState(false)
+  const [earlier, setEarlier] = useState(false)
+  const [when, setWhen] = useState('')
+
+  const pickedTime = earlier && when ? new Date(when) : null
+  const isFuture = pickedTime && pickedTime > new Date()
+  const canLog = selected && !logged && (!earlier || (pickedTime && !isFuture))
+  const toInputValue = d => format(d, "yyyy-MM-dd'T'HH:mm")
 
   const weekView = settings.weekView === 'frequency' ? 'frequency' : 'count'
   const weekStart = startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 })
@@ -40,10 +47,10 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   const status = getStatusMessage(remaining, settings.weeklyLimit)
 
   const handleLog = () => {
-    if (!selected) return
-    addDrink({ type: selected, description: description.trim() })
+    if (!canLog) return
+    addDrink({ type: selected, description: description.trim(), ...(pickedTime && { timestamp: pickedTime.toISOString() }) })
     setLogged(true)
-    setTimeout(() => { setSelected(null); setDescription(''); setLogged(false) }, 1400)
+    setTimeout(() => { setSelected(null); setDescription(''); setLogged(false); setEarlier(false) }, 1400)
   }
 
   return (
@@ -99,8 +106,38 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
         <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. IPA at The Crown, birthday toast..." maxLength={80} style={{ width: '100%', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '14px 16px', color: 'var(--text)', fontSize: 15, fontFamily: 'var(--font-body)', outline: 'none' }} />
       </div>
 
-      <button onClick={handleLog} disabled={!selected || logged} style={{ width: '100%', padding: '17px', borderRadius: 'var(--radius)', border: 'none', background: logged ? 'var(--green)' : selected ? 'linear-gradient(135deg, var(--gold), var(--amber))' : 'var(--bg3)', color: selected || logged ? '#111' : 'var(--text3)', fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, cursor: selected && !logged ? 'pointer' : 'default', transition: 'all 0.25s ease' }}>
-        {logged ? '✓ Logged!' : 'Log Drink'}
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: earlier ? 10 : 0 }}>
+          <p style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px' }}>When</p>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[['now', 'Now'], ['earlier', 'Earlier']].map(([mode, text]) => {
+              const active = (mode === 'earlier') === earlier
+              return (
+                <button key={mode} onClick={() => {
+                  setEarlier(mode === 'earlier')
+                  if (mode === 'earlier') setWhen(toInputValue(subHours(new Date(), 1)))
+                }} style={{
+                  fontSize: 11, padding: '4px 10px', borderRadius: 999,
+                  border: '1px solid', borderColor: active ? 'var(--gold)' : 'var(--border)',
+                  background: active ? 'var(--gold)' : 'transparent',
+                  color: active ? '#111' : 'var(--text3)',
+                  cursor: 'pointer', fontFamily: 'var(--font-body)', fontWeight: 600,
+                }}>{text}</button>
+              )
+            })}
+          </div>
+        </div>
+        {earlier && (
+          <>
+            <input type="datetime-local" value={when} max={toInputValue(new Date())} onChange={e => setWhen(e.target.value)}
+              style={{ width: '100%', background: 'var(--card)', border: `1px solid ${isFuture ? 'var(--red)' : 'var(--border)'}`, borderRadius: 'var(--radius-sm)', padding: '14px 16px', color: 'var(--text)', fontSize: 15, fontFamily: 'var(--font-body)', outline: 'none', colorScheme: 'dark' }} />
+            {isFuture && <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 6 }}>That's in the future</div>}
+          </>
+        )}
+      </div>
+
+      <button onClick={handleLog} disabled={!canLog} style={{ width: '100%', padding: '17px', borderRadius: 'var(--radius)', border: 'none', background: logged ? 'var(--green)' : canLog ? 'linear-gradient(135deg, var(--gold), var(--amber))' : 'var(--bg3)', color: canLog || logged ? '#111' : 'var(--text3)', fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, cursor: canLog ? 'pointer' : 'default', transition: 'all 0.25s ease' }}>
+        {logged ? '✓ Logged!' : pickedTime && !isFuture ? `Log for ${format(pickedTime, 'EEE h:mm a')}` : 'Log Drink'}
       </button>
     </div>
   )
