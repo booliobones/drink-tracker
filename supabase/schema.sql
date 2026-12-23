@@ -124,3 +124,42 @@ $$;
 
 revoke execute on function public.get_hall_of_fame() from public, anon;
 grant execute on function public.get_hall_of_fame() to authenticated;
+
+-- Weekly board extras: each person's current drinking streak (consecutive days ending today or
+-- yesterday, so it stays alive until a day is actually missed) and whether they won last week.
+-- p_today is the caller's local "effective" day (2am rule), since the server doesn't know time zones.
+create function public.get_board_extras(p_today date)
+returns table (user_id uuid, streak int, last_week_champ boolean)
+language sql security definer set search_path = public stable as $$
+  with days as (
+    select distinct d.user_id, d.effective_date as day
+    from drinks d
+    where d.deleted_at is null and d.effective_date <= p_today
+  ),
+  islands as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp from days
+  ),
+  streaks as (
+    select user_id, count(*)::int as n from islands
+    group by user_id, grp
+    having max(day) >= p_today - 1
+  ),
+  last_week as (
+    select d.user_id, count(*) as n
+    from drinks d
+    where d.deleted_at is null
+      and d.effective_date between date_trunc('week', p_today::timestamp)::date - 7
+                               and date_trunc('week', p_today::timestamp)::date - 1
+    group by d.user_id
+  )
+  select p.id,
+         coalesce(s.n, 0),
+         coalesce(lw.n = (select max(n) from last_week), false)
+  from profiles p
+  left join streaks s on s.user_id = p.id
+  left join last_week lw on lw.user_id = p.id
+  where auth.uid() is not null;
+$$;
+
+revoke execute on function public.get_board_extras(date) from public, anon;
+grant execute on function public.get_board_extras(date) to authenticated;

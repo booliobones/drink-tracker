@@ -192,7 +192,9 @@ function Board({ userId, lastSynced }) {
   const [metric, setMetric] = useState('drinks')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
+  const [extras, setExtras] = useState({})
   const { start, end, title } = periodRange(period)
+  const todayKey = format(effectiveDay(new Date()), 'yyyy-MM-dd')
   const isHof = period === 'hof'
   const showWeeksWon = period === 'year' && metric === 'weeks'
   // Weeks won only counts finished weeks, so the range stops at last Sunday.
@@ -215,6 +217,17 @@ function Board({ userId, lastSynced }) {
     return () => { cancelled = true }
   }, [isHof, showWeeksWon, startKey, endKey, lastSynced])
 
+  // Weekly extras (streaks, last week's champ). Optional: if this fails, the board just shows without them.
+  useEffect(() => {
+    if (period !== 'week') return
+    let cancelled = false
+    supabase.rpc('get_board_extras', { p_today: todayKey }).then(({ data, error }) => {
+      if (cancelled || error) return
+      setExtras(Object.fromEntries(data.map(r => [r.user_id, r])))
+    })
+    return () => { cancelled = true }
+  }, [period, todayKey, lastSynced])
+
   return (
     <div style={card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -236,6 +249,7 @@ function Board({ userId, lastSynced }) {
         </div>
       )}
       {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
+      {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>👑 last week's champ · 🔥 days in a row</div>}
       {!isHof && error && <div style={errorText}>{error}</div>}
       {!isHof && !rows && !error && <div style={muted}>Loading…</div>}
       {!isHof && rows && rows.map(r => {
@@ -248,7 +262,13 @@ function Board({ userId, lastSynced }) {
             border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
           }}>
             <span style={{ width: 28, textAlign: 'center', fontSize: rank <= 3 ? 18 : 13, color: 'var(--text3)' }}>{MEDALS[rank - 1] || rank}</span>
-            <span style={{ flex: 1, fontSize: 15, color: 'var(--text)' }}>{r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}</span>
+            <span style={{ flex: 1, fontSize: 15, color: 'var(--text)' }}>
+              {r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
+              {period === 'week' && extras[r.user_id]?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
+              {period === 'week' && extras[r.user_id]?.streak >= 2 && (
+                <span title="Days in a row" style={{ marginLeft: 6, fontSize: 12, color: 'var(--amber)' }}>🔥{extras[r.user_id].streak}</span>
+              )}
+            </span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)' }}>{r.total}</span>
           </div>
         )

@@ -1,12 +1,14 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import LogScreen from './components/LogScreen.jsx'
 import HistoryScreen from './components/HistoryScreen.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
 import ReportsScreen from './components/ReportsScreen.jsx'
 import LeaderboardScreen from './components/LeaderboardScreen.jsx'
-import { caloriesThisYear, caloriesToDaysOfFood } from './utils/calories.js'
+import { headerStats } from './utils/headerStats.js'
 import { useSync } from './sync/useSync.js'
 import { recordDeletion } from './sync/sync.js'
+
+const HEADER_STAT_KEY = 'sip_header_stat'
 
 const NAV = [
   { id: 'log', label: 'Log', icon: '🥂' },
@@ -36,8 +38,13 @@ export default function App() {
   const [drinks, setDrinks] = useLocalStorage('sip_drinks', [])
   const [settings, setSettings] = useLocalStorage('sip_settings', { weeklyLimit: 20, weekView: 'count' })
 
-  const yearCalories = caloriesThisYear(drinks)
-  const daysOfFood = caloriesToDaysOfFood(yearCalories)
+  // Header stat rotates: a different one each time the app opens, and tapping it cycles.
+  const stats = headerStats(drinks)
+  const [statPick, setStatPick] = useState(() => Number(localStorage.getItem(HEADER_STAT_KEY) || -1) + 1)
+  useEffect(() => { localStorage.setItem(HEADER_STAT_KEY, String(statPick)) }, [statPick])
+  const statIndex = statPick % stats.length
+  const stat = stats[statIndex]
+  const nextStat = () => setStatPick(i => i + 1)
 
   const sync = useSync(drinks, setDrinks)
 
@@ -58,30 +65,36 @@ export default function App() {
         background: 'var(--bg)',
         flexShrink: 0,
       }}>
-        {/* Calories this year */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: 36,
-            fontWeight: 900,
-            color: 'var(--gold)',
-            lineHeight: 1,
-          }}>{yearCalories.toLocaleString()}</span>
-          <span style={{
-            fontSize: 11,
-            color: 'var(--text3)',
-            textTransform: 'uppercase',
-            letterSpacing: '1px',
-            lineHeight: 1,
-          }}>cal this year</span>
-        </div>
-        <div style={{
-          fontSize: 12,
-          color: 'var(--text2)',
-          marginTop: 4,
-        }}>
-          About {daysOfFood.toFixed(1)} days of food (at 2,000 cal/day)
-        </div>
+        <button onClick={nextStat} aria-label="Show another stat" style={{ all: 'unset', display: 'block', width: '100%', cursor: 'pointer' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 36,
+              fontWeight: 900,
+              color: 'var(--gold)',
+              lineHeight: 1,
+            }}>{stat.value}</span>
+            <span style={{
+              fontSize: 11,
+              color: 'var(--text3)',
+              textTransform: 'uppercase',
+              letterSpacing: '1px',
+              lineHeight: 1,
+            }}>{stat.unit}</span>
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignSelf: 'center' }}>
+              {stats.map((s, i) => (
+                <span key={s.id} style={{ width: 5, height: 5, borderRadius: 99, background: i === statIndex ? 'var(--gold)' : 'var(--border)' }} />
+              ))}
+            </span>
+          </div>
+          <div style={{
+            fontSize: 12,
+            color: 'var(--text2)',
+            marginTop: 4,
+          }}>
+            {stat.caption}
+          </div>
+        </button>
       </header>
 
       <main style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
