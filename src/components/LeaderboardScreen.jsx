@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
+import BadgesView from './BadgesView'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
 
 const card = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }
@@ -187,7 +188,7 @@ function DisplayNameForm({ userId, onSaved }) {
   )
 }
 
-function Board({ userId, lastSynced }) {
+function Board({ userId, lastSynced, drinks, limit }) {
   const [period, setPeriod] = useState('week')
   const [metric, setMetric] = useState('drinks')
   const [rows, setRows] = useState(null)
@@ -196,6 +197,8 @@ function Board({ userId, lastSynced }) {
   const { start, end, title } = periodRange(period)
   const todayKey = format(effectiveDay(new Date()), 'yyyy-MM-dd')
   const isHof = period === 'hof'
+  const isBadges = period === 'badges'
+  const [kingWeeks, setKingWeeks] = useState(null)
   const showWeeksWon = period === 'year' && metric === 'weeks'
   // Weeks won only counts finished weeks, so the range stops at last Sunday.
   const lastSunday = addDays(startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 }), -1)
@@ -204,7 +207,7 @@ function Board({ userId, lastSynced }) {
   const endKey = format(showWeeksWon ? lastSunday : end, 'yyyy-MM-dd')
 
   useEffect(() => {
-    if (isHof) return
+    if (isHof || isBadges) return
     let cancelled = false
     const query = showWeeksWon
       ? supabase.rpc('get_weeks_won', { p_start: startKey, p_end: endKey })
@@ -215,7 +218,19 @@ function Board({ userId, lastSynced }) {
       else { setError(null); setRows(showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
     })
     return () => { cancelled = true }
-  }, [isHof, showWeeksWon, startKey, endKey, lastSynced])
+  }, [isHof, isBadges, showWeeksWon, startKey, endKey, lastSynced])
+
+  // King of the Hill badge: finished weeks this person won. Optional, like the other extras.
+  const lastSundayKey = format(lastSunday, 'yyyy-MM-dd')
+  useEffect(() => {
+    if (!isBadges) return
+    let cancelled = false
+    supabase.rpc('get_my_weeks_won', { p_end: lastSundayKey }).then(({ data, error }) => {
+      if (cancelled || error) return
+      setKingWeeks(data.map(r => { const [y, m, d] = r.week.split('-').map(Number); return new Date(y, m - 1, d) }))
+    })
+    return () => { cancelled = true }
+  }, [isBadges, lastSundayKey, lastSynced])
 
   // Weekly extras (streaks, last week's champ). Optional: if this fails, the board just shows without them.
   useEffect(() => {
@@ -230,14 +245,12 @@ function Board({ userId, lastSynced }) {
 
   return (
     <div style={card}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <div style={{ ...label, marginBottom: 0 }}>{title}</div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF']].map(([p, text]) => (
-            <button key={p} onClick={() => setPeriod(p)} style={pill(period === p)}>{text}</button>
-          ))}
-        </div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
+        {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF'], ['badges', 'Badges']].map(([p, text]) => (
+          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1 }}>{text}</button>
+        ))}
       </div>
+      {!isBadges && <div style={label}>{title}</div>}
       {period === 'year' && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -249,10 +262,11 @@ function Board({ userId, lastSynced }) {
         </div>
       )}
       {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
+      {isBadges && <BadgesView drinks={drinks} limit={limit} kingWeeks={kingWeeks} />}
       {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>👑 last week's champ · 🔥 days in a row</div>}
-      {!isHof && error && <div style={errorText}>{error}</div>}
-      {!isHof && !rows && !error && <div style={muted}>Loading…</div>}
-      {!isHof && rows && rows.map(r => {
+      {!isHof && !isBadges && error && <div style={errorText}>{error}</div>}
+      {!isHof && !isBadges && !rows && !error && <div style={muted}>Loading…</div>}
+      {!isHof && !isBadges && rows && rows.map(r => {
         const rank = 1 + rows.filter(o => o.total > r.total).length
         const isMe = r.user_id === userId
         return (
@@ -277,7 +291,7 @@ function Board({ userId, lastSynced }) {
   )
 }
 
-function SignedIn({ sync, setDrinks }) {
+function SignedIn({ sync, setDrinks, drinks, limit }) {
   const { userId, status } = sync
   const [profile, setProfile] = useState(undefined)
   const [reloadKey, setReloadKey] = useState(0)
@@ -336,7 +350,7 @@ function SignedIn({ sync, setDrinks }) {
 
   return (
     <>
-      <Board userId={userId} lastSynced={status.lastSynced} />
+      <Board userId={userId} lastSynced={status.lastSynced} drinks={drinks} limit={limit} />
 
       <div style={card}>
         <div style={label}>Account</div>
@@ -362,15 +376,21 @@ function SignedIn({ sync, setDrinks }) {
   )
 }
 
-export default function LeaderboardScreen({ sync, setDrinks }) {
+export default function LeaderboardScreen({ sync, setDrinks, drinks, settings }) {
+  const limit = settings.weeklyLimit
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
-      {!sync.enabled ? (
-        <div style={{ ...card, ...muted }}>Leaderboard isn't configured for this build.</div>
-      ) : !sync.session ? (
-        <SignIn />
+      {sync.enabled && sync.session ? (
+        <SignedIn key={sync.userId} sync={sync} setDrinks={setDrinks} drinks={drinks} limit={limit} />
       ) : (
-        <SignedIn key={sync.userId} sync={sync} setDrinks={setDrinks} />
+        <>
+          {sync.enabled ? <SignIn /> : <div style={{ ...card, ...muted }}>Leaderboard isn't configured for this build.</div>}
+          {/* Badges are personal and calculated on the phone, so they work signed out too. */}
+          <div style={card}>
+            <div style={label}>Your badges</div>
+            <BadgesView drinks={drinks} limit={limit} kingWeeks={null} />
+          </div>
+        </>
       )}
     </div>
   )

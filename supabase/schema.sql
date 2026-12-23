@@ -163,3 +163,25 @@ $$;
 
 revoke execute on function public.get_board_extras(date) from public, anon;
 grant execute on function public.get_board_extras(date) to authenticated;
+
+-- Badges: the Mondays of finished weeks the caller won outright or tied for (most drinks, at least one).
+-- Only ever returns the caller's own wins.
+create function public.get_my_weeks_won(p_end date)
+returns table (week date)
+language sql security definer set search_path = public stable as $$
+  with weekly as (
+    select d.user_id, date_trunc('week', d.effective_date::timestamp)::date as week, count(*) as n
+    from drinks d
+    where d.deleted_at is null and d.effective_date <= p_end
+    group by 1, 2
+  )
+  select w.week
+  from weekly w
+  where w.user_id = auth.uid()
+    and w.week + 6 <= p_end
+    and w.n = (select max(x.n) from weekly x where x.week = w.week)
+  order by 1;
+$$;
+
+revoke execute on function public.get_my_weeks_won(date) from public, anon;
+grant execute on function public.get_my_weeks_won(date) to authenticated;
