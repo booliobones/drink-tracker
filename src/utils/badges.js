@@ -5,39 +5,39 @@ import { effectiveDay } from './dayBoundary'
 // year; past years are kept for the trophy shelf. "Night" means the effective day (6am cutoff).
 
 export const TRACKS = [
-  { id: 'alcoholic', emoji: '🍺', name: 'Alcoholic', unit: 'drinks', levels: [
+  { id: 'alcoholic', emoji: '🍺', name: 'Alcoholic', how: 'Total drinks this year', unit: 'drinks', levels: [
     [100, "Good ol' fashioned fun"],
     [300, "Getting your money's worth"],
     [600, 'More than the average American adult has in a year'],
     [1000, "You're quite good at this"],
     [1500, 'Consider setting a limit in Settings'],
   ] },
-  { id: 'volume', emoji: '📅', name: 'Volume Shooter', unit: 'drinking days', levels: [
+  { id: 'volume', emoji: '📅', name: 'Volume Shooter', how: 'Days with at least one drink this year', unit: 'drinking days', levels: [
     [52, 'Once a week, restrained yet social'],
     [104, 'Twice a week, every week'],
     [183, 'Boy stop'],
     [250, "If you're reading this it's too late"],
   ] },
-  { id: 'dimaggio', emoji: '⚾', name: 'Joe DiMaggio', unit: 'days in a row', best: true, levels: [
+  { id: 'dimaggio', emoji: '⚾', name: 'Joe DiMaggio', how: 'Your longest run of drinking days in a row', unit: 'days in a row', best: true, levels: [
     [4, 'Long weekend fun'],
     [7, 'In between jobs?'],
     [14, 'Please no'],
     [30, 'Call 212-647-1680 (NYC) or 1-800-662-4357 (national)'],
     [56, "Joltin' Joe would be proud. Concerned, but proud."],
   ] },
-  { id: 'camel', emoji: '🐫', name: 'Camel', unit: 'dry days in a row', best: true, levels: [
+  { id: 'camel', emoji: '🐫', name: 'Camel', how: 'Your longest run of dry days in a row', unit: 'dry days in a row', best: true, levels: [
     [7, 'Feels good right? The energy and zest for life'],
     [14, 'Clarity or boredom?'],
     [30, 'Dry January? Gonna keep it going?'],
     [90, 'Midlife crisis alert'],
   ] },
-  { id: 'shots', emoji: '🥃', name: 'Shot Caller', unit: 'shots', levels: [
+  { id: 'shots', emoji: '🥃', name: 'Shot Caller', how: 'Shots this year', unit: 'shots', levels: [
     [25, 'Taking shots, literally'],
     [50, "Your liver's taking notes"],
     [100, 'Bold strategy'],
     [200, 'Your liver called. It wants to talk.'],
   ] },
-  { id: 'rules', emoji: '😇', name: 'Rule Follower', unit: 'weeks within your limit', levels: [
+  { id: 'rules', emoji: '😇', name: 'Rule Follower', how: 'Finished weeks at or under your weekly limit', unit: 'weeks within your limit', levels: [
     [4, 'A promising start'],
     [12, 'Three months of restraint'],
     [26, 'Half a year of good behavior'],
@@ -46,34 +46,35 @@ export const TRACKS = [
 ]
 
 export const BADGES = [
+  // Listed easiest to hardest: locked badges show in this order.
+  { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
   { id: 'rainbow', emoji: '🌈', name: 'Taste the Rainbow', how: 'Beer, wine, cocktail and shot in one night', caption: 'Indecisive, or a connoisseur?' },
-  { id: 'nines', emoji: '🌭', name: '9/9/9', how: '9 beers in a night', caption: 'Nine beers. Nine. Beers.' },
-  { id: 'frat', emoji: '🏠', name: 'Frat Party', how: '20 beers in a week', caption: 'Rush week never ended' },
-  { id: 'psycho', emoji: '🔪', name: 'Psychopath', how: '5 shots in a night', caption: 'Who hurt you?' },
-  { id: 'winemom', emoji: '🍷', name: 'Wine Mom', how: '10 glasses of wine in a week', caption: "It's not a problem, it's self-care" },
-  { id: 'king', emoji: '👑', name: 'King of the Hill', how: 'Win a week on the Board', caption: 'Heavy is the head', needsAccount: true },
+  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks between 6am and noon', caption: 'Mimosas count' },
   { id: 'mixologist', emoji: '🍸', name: 'Mixologist', how: '5 cocktails in a night', caption: 'Your bartender knows your name' },
+  { id: 'psycho', emoji: '🔪', name: 'Psychopath', how: '5 shots in a night', caption: 'Who hurt you?' },
+  { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'A week exactly at your limit', caption: 'Not one drink more' },
+  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: '4 Sundays in a row', caption: 'Monday you is going to hate Sunday you' },
   { id: 'double', emoji: '🔟', name: 'Double Digits', how: '10+ drinks in a night', caption: 'Hydrate. Please.' },
+  { id: 'nines', emoji: '🌭', name: '9/9/9', how: '9 beers in a night', caption: 'Nine beers. Nine. Beers.' },
+  { id: 'winemom', emoji: '🍷', name: 'Wine Mom', how: '10 glasses of wine in a week', caption: "It's not a problem, it's self-care" },
+  { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
+  { id: 'king', emoji: '👑', name: 'King of the Hill', how: 'Win a week on the Board', caption: 'Heavy is the head', needsAccount: true },
   { id: 'heathen', emoji: '😈', name: 'Heathen', how: 'Go past your weekly limit in one night', caption: 'A whole week, gone in a night' },
+  { id: 'frat', emoji: '🏠', name: 'Frat Party', how: '20 beers in a week', caption: 'Rush week never ended' },
+  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?' },
   { id: 'dd2', emoji: '🏀', name: 'Double-Double', how: '10+ of two drink types in one week', caption: 'Stuffing the stat sheet' },
   { id: 'dd3', emoji: '⛹️', name: 'Triple-Double', how: '10+ of three drink types in one week', caption: 'Westbrook would be proud' },
   { id: 'dd4', emoji: '🐐', name: 'Quadruple-Double', how: '10+ of all four drink types in one week', caption: 'Only four NBA players have ever done this' },
-  { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'A week exactly at your limit', caption: 'Not one drink more' },
-  { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
-  { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
-  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks between 6am and noon', caption: 'Mimosas count' },
-  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: '4 Sundays in a row', caption: 'Monday you is going to hate Sunday you' },
-  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?' },
   // Secret: the name shows, but not how to earn it until you do.
-  { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink after 30+ dry days', caption: "Well, that didn't last", secret: true },
   { id: 'headstart', emoji: '🎆', name: 'Head Start', how: 'A drink in the first hour of New Year\'s', caption: 'New year, same you', secret: true },
   { id: 'huo', emoji: '😤', name: 'The Huo', how: '3 shots within an hour', caption: 'Get angry. Channel your inner incel.', secret: true },
-  { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
-  { id: 'fullhouse', emoji: '🃏', name: 'Rango Full House', how: '3 beers and 2 cocktails within an hour', caption: 'Got a little Babu in you?', secret: true },
-  { id: 'jonny', emoji: '💵', name: 'Jonny Cash', how: 'Top the Board 3 weeks in a row', caption: 'Got cash?', secret: true, needsAccount: true },
-  { id: 'neil', emoji: '👒', name: 'Neil Meal', how: 'Drinks in 10 different hours of one day', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
   { id: 'nakturnal', emoji: '🌙', name: 'Nak-turnal', how: '4 drinks between 1am and 6am', caption: 'Late night, when you need my love', secret: true },
+  { id: 'fullhouse', emoji: '🃏', name: 'Rango Full House', how: '3 beers and 2 cocktails within an hour', caption: 'Got a little Babu in you?', secret: true },
   { id: 'bucket', emoji: '🪣', name: 'The Bucket', how: '15 nights of exactly 1 drink', caption: 'A responsible parent', secret: true },
+  { id: 'neil', emoji: '👒', name: 'Neil Meal', how: 'Drinks in 10 different hours of one day', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
+  { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink after 30+ dry days', caption: "Well, that didn't last", secret: true },
+  { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
+  { id: 'jonny', emoji: '💵', name: 'Jonny Cash', how: 'Top the Board 3 weeks in a row', caption: 'Got cash?', secret: true, needsAccount: true },
 ]
 
 const key = d => format(d, 'yyyy-MM-dd')
@@ -128,6 +129,9 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   const night = new Map(), week = new Map(), morning = new Map(), late = new Map()
   const HOUR = 60 * 60 * 1000
   let habitType = null, habitRun = 0
+  // Best so far this year toward each count-based badge, for the "7 / 10" progress on locked ones.
+  const best = {}
+  const bump = (id, v) => { if (v > (best[id] || 0)) best[id] = v }
   yd.forEach((d, idx) => {
     const k = key(d.day), wk = key(monday(d.day))
     const nt = night.get(k) || { n: 0, beer: 0, wine: 0, cocktail: 0, shot: 0, types: new Set() }
@@ -151,6 +155,10 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (tens >= 3) earn('dd3', d.day)
     if (tens >= 4) earn('dd4', d.day)
     if (d.day.getDay() === 1 && nt.n >= 3) earn('mondays', d.day)
+    bump('rainbow', nt.types.size); bump('nines', nt.beer); bump('psycho', nt.shot); bump('mixologist', nt.cocktail)
+    bump('double', nt.n); bump('heathen', nt.n); bump('frat', w.beer); bump('winemom', w.wine); bump('hattrick', w.bigNights)
+    bump('dd2', tens); bump('dd3', tens); bump('dd4', tens)
+    if (d.day.getDay() === 1) bump('mondays', nt.n)
 
     // 6am to noon on the clock: the morning after the cutoff, not the tail end of last night.
     const hour = d.at.getHours()
@@ -158,6 +166,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       const m = (morning.get(k) || 0) + 1
       morning.set(k, m)
       if (m >= 3) earn('early', d.day)
+      bump('early', m)
     }
 
     // Clock-based windows ending at this drink. yd is in time order, so look back from here.
@@ -182,6 +191,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     habitRun = d.type === habitType ? habitRun + 1 : 1
     habitType = d.type
     if (habitRun >= 50) earn('habit', d.day)
+    bump('habit', habitRun)
   })
 
   // Finished nights only: tonight could still turn into two.
@@ -193,6 +203,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   sundays.forEach((s, i) => {
     sundayRun = i && differenceInCalendarDays(s.date, sundays[i - 1].date) === 7 ? sundayRun + 1 : 1
     if (sundayRun >= 4) earn('scaries', s.date)
+    bump('scaries', sundayRun)
   })
 
   // Finished weeks that belong to this year (by their Thursday), from when the person started logging.
@@ -231,13 +242,24 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     rules: weeksWithin,
   }
 
+  // Goal and unit for the progress line on each count-based badge's card.
+  const goals = {
+    rainbow: [4, 'drink types in a night'], nines: [9, 'beers in a night'], psycho: [5, 'shots in a night'],
+    mixologist: [5, 'cocktails in a night'], double: [10, 'drinks in a night'], frat: [20, 'beers in a week'],
+    winemom: [10, 'wines in a week'], hattrick: [3, '5+ nights in a week'], mondays: [3, 'drinks on a Monday'],
+    early: [3, 'morning drinks'], habit: [50, 'of the same drink in a row'], scaries: [4, 'Sundays in a row'],
+    dd2: [2, 'types at 10+ in a week'], dd3: [3, 'types at 10+ in a week'], dd4: [4, 'types at 10+ in a week'],
+    ...(limit > 0 && { heathen: [limit + 1, 'drinks in a night'] }),
+  }
+  const progressOf = id => goals[id] && { value: Math.min(best[id] || 0, goals[id][0]), goal: goals[id][0], unit: goals[id][1] }
+
   return {
     year,
     tracks: TRACKS.map(t => {
       const level = levelOf(values[t.id], t.levels)
       return { ...t, value: values[t.id], level, caption: level ? t.levels[level - 1][1] : null, next: t.levels[level]?.[0] ?? null }
     }),
-    badges: BADGES.map(b => ({ ...b, earned: earned[b.id] || null, unknown: b.needsAccount && !kingWeeks })),
+    badges: BADGES.map(b => ({ ...b, earned: earned[b.id] || null, unknown: b.needsAccount && !kingWeeks, progress: b.secret ? null : progressOf(b.id) || null })),
   }
 }
 
@@ -253,13 +275,13 @@ export function pastYears(drinks, now = new Date()) {
 
 // What logging one drink unlocks: badges earned and track levels reached that weren't there before.
 // Checks the drink's own year and the calendar year of its timestamp (Head Start sits across both).
-export function newUnlocks(drinks, drink, { limit } = {}) {
+export function newUnlocks(drinks, drink, { limit, now = new Date() } = {}) {
   const at = new Date(drink.timestamp)
   const years = [...new Set([effectiveDay(at).getFullYear(), at.getFullYear()])]
   const after = [...drinks, drink]
   const out = []
   for (const year of years) {
-    const a = badgesForYear(drinks, year, { limit }), b = badgesForYear(after, year, { limit })
+    const a = badgesForYear(drinks, year, { limit, now }), b = badgesForYear(after, year, { limit, now })
     b.badges.forEach((x, i) => { if (x.earned && !a.badges[i].earned && !out.some(o => o.id === x.id)) out.push({ id: x.id, emoji: x.emoji, title: x.name, how: x.how, caption: x.caption }) })
     b.tracks.forEach((t, i) => {
       if (t.level > a.tracks[i].level && !out.some(o => o.id === t.id)) out.push({ id: t.id, emoji: t.emoji, title: `${t.name} lvl ${t.level}`, how: `${t.levels[t.level - 1][0]} ${t.unit}`, caption: t.caption })

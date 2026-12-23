@@ -25,7 +25,10 @@ function Track({ t }) {
       <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 4, overflow: 'hidden' }}>
         <div style={{ width: `${pct}%`, height: '100%', background: 'var(--gold)', borderRadius: 99 }} />
       </div>
-      <div style={small}>{t.caption ? `"${t.caption}"` : `${goal.toLocaleString()} ${t.unit} for Lvl 1`}</div>
+      <div style={{ ...small, color: 'var(--text2)' }}>
+        {t.how}{t.next ? ` · Lvl ${t.level + 1} at ${t.next.toLocaleString()}` : ' · max level'}
+      </div>
+      {t.caption && <div style={{ ...small, fontStyle: 'italic' }}>"{t.caption}"</div>}
     </div>
   )
 }
@@ -43,6 +46,18 @@ function BadgeCard({ b, onClose }) {
           {hidden ? 'Secret. Keep drinking to find out.' : b.unknown && !b.earned ? `${b.how} · sign in to track` : b.how}
         </div>
         {b.earned && <div style={{ fontSize: 13, color: 'var(--text3)', fontStyle: 'italic', marginTop: 8 }}>"{b.caption}"</div>}
+        {!b.earned && !hidden && b.progress && (
+          <div style={{ marginTop: 14, textAlign: 'left' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text2)', marginBottom: 5 }}>
+              <span>Best this year</span>
+              <span style={{ fontFamily: 'var(--font-mono)' }}>{b.progress.value} / {b.progress.goal}</span>
+            </div>
+            <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 5, overflow: 'hidden' }}>
+              <div style={{ width: `${(b.progress.value / b.progress.goal) * 100}%`, height: '100%', background: 'var(--gold)', borderRadius: 99 }} />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5 }}>{b.progress.goal} {b.progress.unit}</div>
+          </div>
+        )}
         <div style={{ fontSize: 11, color: b.earned ? 'var(--gold)' : 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: 14 }}>
           {b.earned ? `Earned ${format(b.earned, 'MMM d')}` : 'Locked'}
         </div>

@@ -78,7 +78,7 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
           <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginBottom: 6 }}>
             🏅 {unlocked.length > 1 ? `${unlocked.length} badges unlocked` : 'Badge unlocked'}
           </div>
-          {unlocked.map(u => (
+          {unlocked.slice(0, 3).map(u => (
             <div key={u.id} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4 }}>
               <span style={{ fontSize: 24 }}>{u.emoji}</span>
               <div>
@@ -88,6 +88,7 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
               </div>
             </div>
           ))}
+          {unlocked.length > 3 && <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>+{unlocked.length - 3} more on the Board → Badges</div>}
         </button>,
         document.body,
       )}
