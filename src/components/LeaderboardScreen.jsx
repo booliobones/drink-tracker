@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
@@ -14,6 +14,19 @@ const dangerBtn = { ...secondaryBtn, border: '1px solid #5a2020', background: 't
 const muted = { fontSize: 12, color: 'var(--text3)', lineHeight: 1.5 }
 const errorText = { fontSize: 12, color: 'var(--red)', marginTop: 8 }
 const MEDALS = ['🥇', '🥈', '🥉']
+const BADGES_SEEN_KEY = 'sip_badges_seen'
+
+// Last results from the server, kept on the device so the Board shows instantly on the next visit
+// while fresh numbers load in the background. Purely a display cache: drinks never come from here.
+const boardCache = (() => {
+  const KEY = 'sip_board_cache'
+  let mem = {}
+  try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { mem = {} }
+  return {
+    get: k => mem[k],
+    set: (k, v) => { mem[k] = v; try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch { /* storage full: cache is optional */ } },
+  }
+})()
 
 function pill(active) {
   return {
@@ -53,7 +66,7 @@ function recordDates(r) {
 }
 
 function HallOfFame({ userId, lastSynced }) {
-  const [rows, setRows] = useState(null)
+  const [rows, setRows] = useState(() => boardCache.get('hof') ?? null)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -61,7 +74,7 @@ function HallOfFame({ userId, lastSynced }) {
     supabase.rpc('get_hall_of_fame').then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else { setError(null); setRows(data) }
+      else { setError(null); setRows(data); boardCache.set('hof', data) }
     })
     return () => { cancelled = true }
   }, [lastSynced])
@@ -189,22 +202,38 @@ function DisplayNameForm({ userId, onSaved }) {
 }
 
 function Board({ userId, lastSynced, drinks, limit }) {
-  const [period, setPeriod] = useState('week')
+  const [period, setPeriodState] = useState('week')
+  // "New" dot on Badges until this person opens it once on this device.
+  const [badgesSeen, setBadgesSeen] = useState(() => localStorage.getItem(BADGES_SEEN_KEY) === '1')
+  const setPeriod = p => {
+    setPeriodState(p)
+    if (p === 'badges' && !badgesSeen) { localStorage.setItem(BADGES_SEEN_KEY, '1'); setBadgesSeen(true) }
+  }
   const [metric, setMetric] = useState('drinks')
-  const [rows, setRows] = useState(null)
+  const [fetched, setFetched] = useState({})
   const [error, setError] = useState(null)
-  const [extras, setExtras] = useState({})
   const { start, end, title } = periodRange(period)
   const todayKey = format(effectiveDay(new Date()), 'yyyy-MM-dd')
   const isHof = period === 'hof'
   const isBadges = period === 'badges'
-  const [kingWeeks, setKingWeeks] = useState(null)
   const showWeeksWon = period === 'year' && metric === 'weeks'
   // Weeks won only counts finished weeks, so the range stops at last Sunday.
   const lastSunday = addDays(startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 }), -1)
   const completedWeeks = lastSunday < start ? 0 : eachWeekOfInterval({ start, end: lastSunday }, { weekStartsOn: 1 }).length
   const startKey = format(start, 'yyyy-MM-dd')
   const endKey = format(showWeeksWon ? lastSunday : end, 'yyyy-MM-dd')
+  const lastSundayKey = format(lastSunday, 'yyyy-MM-dd')
+  const rowsKey = `${showWeeksWon ? 'won' : 'board'}:${startKey}:${endKey}`
+  const extrasKey = `extras:${todayKey}`
+  const kingKey = `king:${userId}:${lastSundayKey}`
+  // Fresh results if we have them this visit, otherwise the last ones saved on the device.
+  const cached = k => fetched[k] ?? boardCache.get(k) ?? null
+  const store = (k, v) => { boardCache.set(k, v); setFetched(f => ({ ...f, [k]: v })) }
+  const rows = cached(rowsKey)
+  const extras = cached(extrasKey) ?? {}
+  const kingRaw = cached(kingKey)
+  // Memoized so the badge math only reruns when the wins actually change.
+  const kingWeeks = useMemo(() => kingRaw?.map(w => { const [y, m, d] = w.split('-').map(Number); return new Date(y, m - 1, d) }) ?? null, [kingRaw])
 
   useEffect(() => {
     if (isHof || isBadges) return
@@ -215,22 +244,21 @@ function Board({ userId, lastSynced, drinks, limit }) {
     query.then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else { setError(null); setRows(showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
+      else { setError(null); store(rowsKey, showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
     })
     return () => { cancelled = true }
-  }, [isHof, isBadges, showWeeksWon, startKey, endKey, lastSynced])
+  }, [isHof, isBadges, showWeeksWon, startKey, endKey, rowsKey, lastSynced])
 
   // King of the Hill badge: finished weeks this person won. Optional, like the other extras.
-  const lastSundayKey = format(lastSunday, 'yyyy-MM-dd')
   useEffect(() => {
     if (!isBadges) return
     let cancelled = false
     supabase.rpc('get_my_weeks_won', { p_end: lastSundayKey }).then(({ data, error }) => {
       if (cancelled || error) return
-      setKingWeeks(data.map(r => { const [y, m, d] = r.week.split('-').map(Number); return new Date(y, m - 1, d) }))
+      store(kingKey, data.map(r => r.week))
     })
     return () => { cancelled = true }
-  }, [isBadges, lastSundayKey, lastSynced])
+  }, [isBadges, lastSundayKey, kingKey, lastSynced])
 
   // Weekly extras (streaks, last week's champ). Optional: if this fails, the board just shows without them.
   useEffect(() => {
@@ -238,16 +266,21 @@ function Board({ userId, lastSynced, drinks, limit }) {
     let cancelled = false
     supabase.rpc('get_board_extras', { p_today: todayKey }).then(({ data, error }) => {
       if (cancelled || error) return
-      setExtras(Object.fromEntries(data.map(r => [r.user_id, r])))
+      store(extrasKey, Object.fromEntries(data.map(r => [r.user_id, r])))
     })
     return () => { cancelled = true }
-  }, [period, todayKey, lastSynced])
+  }, [period, todayKey, extrasKey, lastSynced])
 
   return (
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF'], ['badges', 'Badges']].map(([p, text]) => (
-          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1 }}>{text}</button>
+          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
+            {text}
+            {p === 'badges' && !badgesSeen && (
+              <span aria-label="New" style={{ position: 'absolute', top: -5, right: -3, background: 'var(--red)', color: '#fff', fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 99, letterSpacing: '0.5px' }}>NEW</span>
+            )}
+          </button>
         ))}
       </div>
       {!isBadges && <div style={label}>{title}</div>}
@@ -293,7 +326,8 @@ function Board({ userId, lastSynced, drinks, limit }) {
 
 function SignedIn({ sync, setDrinks, drinks, limit }) {
   const { userId, status } = sync
-  const [profile, setProfile] = useState(undefined)
+  const profileKey = `profile:${userId}`
+  const [profile, setProfile] = useState(() => boardCache.get(profileKey))
   const [reloadKey, setReloadKey] = useState(0)
   const [showSettings, setShowSettings] = useState(false)
   const [error, setError] = useState(null)
@@ -304,10 +338,10 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
     supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle().then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else setProfile(data)
+      else { setProfile(data); boardCache.set(profileKey, data) }
     })
     return () => { cancelled = true }
-  }, [userId, reloadKey])
+  }, [userId, profileKey, reloadKey])
 
   const reload = () => setReloadKey(k => k + 1)
 
@@ -340,8 +374,8 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
     )
   }
 
-  if (error && profile === undefined) return <div style={card}><div style={errorText}>{error}</div></div>
-  if (profile === undefined) return <div style={{ ...card, ...muted }}>Loading…</div>
+  // The Board loads alongside the profile rather than waiting for it; only a brand-new account
+  // (no display name yet) is sent to pick one first.
   if (profile === null) return <DisplayNameForm userId={userId} onSaved={() => reload()} />
 
   const syncLine = status.state === 'syncing' ? 'Syncing…'
@@ -354,7 +388,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
 
       <div style={card}>
         <div style={label}>Account</div>
-        <div style={{ ...muted, marginBottom: 4 }}>Signed in as <strong>{profile.display_name}</strong></div>
+        <div style={{ ...muted, marginBottom: 4 }}>Signed in as <strong>{profile ? profile.display_name : '…'}</strong></div>
         <div style={{ ...muted, marginBottom: 14, color: status.state === 'error' ? 'var(--red)' : 'var(--text3)' }}>{syncLine}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button onClick={() => supabase.auth.signOut()} style={secondaryBtn}>Sign out</button>
