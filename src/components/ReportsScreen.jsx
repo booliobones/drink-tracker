@@ -40,7 +40,7 @@ function weekRangeFor(view, today, offsetMonth, offsetYear) {
   return { start: null, end: today } // alltime: start resolved from earliest drink
 }
 
-// Every view buckets by week now, using the 2am-cutoff "effective day" for
+// Every view buckets by week now, using the 6am-cutoff "effective day" for
 // all boundaries so a late-night drink lands in the day/week it was actually
 // part of. Returns weekly entries plus the overall date range actually
 // covered, so callers can compute range-scoped stats (e.g. distinct

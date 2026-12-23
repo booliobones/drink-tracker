@@ -1,8 +1,8 @@
 import { addDays, differenceInCalendarDays, endOfMonth, format, startOfWeek } from 'date-fns'
-import { effectiveDay, DAY_CUTOFF_HOURS } from './dayBoundary'
+import { effectiveDay } from './dayBoundary'
 
 // Personal badges, calculated on the phone from the drinks it has. Everything resets each calendar
-// year; past years are kept for the trophy shelf. "Night" means the 2am-rule effective day.
+// year; past years are kept for the trophy shelf. "Night" means the effective day (6am cutoff).
 
 export const TRACKS = [
   { id: 'alcoholic', emoji: '🍺', name: 'Alcoholic', unit: 'drinks', levels: [
@@ -59,7 +59,7 @@ export const BADGES = [
   { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
   { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
   // Secret: the name shows, but not how to earn it until you do.
-  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks before noon', caption: 'Mimosas count', secret: true },
+  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks between 6am and noon', caption: 'Mimosas count', secret: true },
   { id: 'irish', emoji: '☘️', name: 'Luck of the Irish', how: '5+ drinks on March 17', caption: "Not Irish? Doesn't matter", secret: true },
   { id: 'blackout', emoji: '🦃', name: 'Blackout Wednesday', how: '5+ drinks on Thanksgiving Eve', caption: 'Grateful for… what happened?', secret: true },
   { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?', secret: true },
@@ -68,6 +68,13 @@ export const BADGES = [
   { id: 'friday13', emoji: '🔮', name: 'Friday the 13th', how: 'A drink on Friday the 13th', caption: 'Tempting fate', secret: true },
   { id: 'groundhog', emoji: '🦫', name: 'Groundhog Day', how: 'Same count (3+) 3 nights straight', caption: "Didn't we do this yesterday?", secret: true },
   { id: 'headstart', emoji: '🎆', name: 'Head Start', how: 'A drink in the first hour of New Year\'s', caption: 'New year, same you', secret: true },
+  { id: 'huo', emoji: '😤', name: 'The Huo', how: '3 shots within an hour', caption: 'Get angry. Channel your inner incel.', secret: true },
+  { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
+  { id: 'fullhouse', emoji: '🃏', name: 'Rango Full House', how: '3 beers and 2 cocktails within an hour', caption: 'Got a little Babu in you?', secret: true },
+  { id: 'jonny', emoji: '💵', name: 'Jonny Cash', how: 'Top the Board 3 weeks in a row', caption: 'Got cash?', secret: true, needsAccount: true },
+  { id: 'neil', emoji: '🗺️', name: 'Neil', how: 'Drinks in 10 different hours of one day', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
+  { id: 'nakturnal', emoji: '🌙', name: 'Nak-turnal', how: '4 drinks between 1am and 6am', caption: 'Late night, when you need my love', secret: true },
+  { id: 'bucket', emoji: '🪣', name: 'The Bucket', how: '15 nights of exactly 1 drink', caption: 'A responsible parent', secret: true },
 ]
 
 const key = d => format(d, 'yyyy-MM-dd')
@@ -125,10 +132,11 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   }
 
   // Walk drinks in time order; badges are earned at the drink that crosses the threshold.
-  const night = new Map(), week = new Map(), morning = new Map()
+  const night = new Map(), week = new Map(), morning = new Map(), late = new Map()
+  const HOUR = 60 * 60 * 1000
   const tgEve = key(thanksgivingEve(year))
   let habitType = null, habitRun = 0
-  for (const d of yd) {
+  yd.forEach((d, idx) => {
     const k = key(d.day), wk = key(monday(d.day))
     const nt = night.get(k) || { n: 0, beer: 0, wine: 0, cocktail: 0, shot: 0, types: new Set() }
     nt.n++; nt[d.type] = (nt[d.type] || 0) + 1; nt.types.add(d.type); night.set(k, nt)
@@ -150,18 +158,37 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (k === tgEve && nt.n >= 5) earn('blackout', d.day)
     if (d.day.getDay() === 5 && d.day.getDate() === 13) earn('friday13', d.day)
 
-    // Before noon on the clock, but after the 2am cutoff, so it's genuinely the morning of that day.
+    // 6am to noon on the clock: the morning after the cutoff, not the tail end of last night.
     const hour = d.at.getHours()
-    if (hour >= DAY_CUTOFF_HOURS && hour < 12) {
+    if (hour >= 6 && hour < 12) {
       const m = (morning.get(k) || 0) + 1
       morning.set(k, m)
       if (m >= 3) earn('early', d.day)
     }
 
+    // Clock-based windows ending at this drink. yd is in time order, so look back from here.
+    let shots = 0, beers = 0, cocktails = 0
+    for (let j = idx; j >= 0 && d.at - yd[j].at <= HOUR; j--) {
+      const e = yd[j]
+      if (e.type === 'shot') shots++
+      if (e.type === 'beer') beers++
+      if (e.type === 'cocktail') cocktails++
+    }
+    if (shots >= 3) earn('huo', d.day)
+    if (beers >= 3 && cocktails >= 2) earn('fullhouse', d.day)
+    if (nt.n >= 15 && nt.beer >= 10) earn('billy', d.day)
+    nt.hours = nt.hours || new Set(); nt.hours.add(hour)
+    if (nt.hours.size >= 10) earn('neil', d.day)
+    if (hour >= 1 && hour < 6) {
+      const lk = format(d.at, 'yyyy-MM-dd'), c = (late.get(lk) || 0) + 1
+      late.set(lk, c)
+      if (c >= 4) earn('nakturnal', d.day)
+    }
+
     habitRun = d.type === habitType ? habitRun + 1 : 1
     habitType = d.type
     if (habitRun >= 50) earn('habit', d.day)
-  }
+  })
 
   nightList.forEach((nt, i) => {
     if (i >= 2) {
@@ -170,6 +197,10 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
         differenceInCalendarDays(nt.date, a.date) === 2) earn('groundhog', nt.date)
     }
   })
+
+  // Finished nights only: tonight could still turn into two.
+  const oneDrinkNights = nightList.filter(nt => nt.n === 1 && nt.date <= lastCompleteDay)
+  if (oneDrinkNights.length >= 15) earn('bucket', oneDrinkNights[14].date)
 
   const sundays = nightList.filter(nt => nt.date.getDay() === 0)
   let sundayRun = 0
@@ -198,7 +229,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     }
   }
 
-  // By the clock, not the 2am rule: 12:00–12:59am on Jan 1 of this year. (The 2am rule files these
+  // By the clock, not the 6am cutoff: 12:00–12:59am on Jan 1 of this year. (The cutoff files these
   // drinks under Dec 31, so they're checked against every drink, not just this year's.)
   const headStart = all.find(d => d.at.getFullYear() === year && d.at.getMonth() === 0 && d.at.getDate() === 1 && d.at.getHours() === 0 && d.at <= now)
   if (headStart) earn('headstart', yearStart)
@@ -206,6 +237,11 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   if (kingWeeks) {
     const won = kingWeeks.filter(mon => addDays(mon, 3).getFullYear() === year).sort((a, b) => a - b)
     if (won.length) earn('king', addDays(won[0], 6))
+    let streak = 0
+    won.forEach((mon, i) => {
+      streak = i && differenceInCalendarDays(mon, won[i - 1]) === 7 ? streak + 1 : 1
+      if (streak >= 3) earn('jonny', addDays(mon, 6))
+    })
   }
 
   const values = {

@@ -4,13 +4,15 @@ import { addDays, format, isSameDay } from 'date-fns'
 import { effectiveDay, DAY_CUTOFF_HOURS } from '../utils/dayBoundary'
 import { DRINK_TYPES, DRINK_COLORS } from '../utils/drinkTypes'
 
+const CUTOFF_LABEL = `${DAY_CUTOFF_HOURS % 12 || 12}${DAY_CUTOFF_HOURS < 12 ? 'am' : 'pm'}`
+
 const TICK_HOURS = new Set([2, 8, 14, 20, 0])
 const card = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }
 
 const shortHour = h => h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`
 const longHour = h => format(new Date(2000, 0, 1, h), 'h a')
 
-// The axis runs from the 2am cutoff to the next 2am, so a night out stays on one chart.
+// The axis runs from the 6am cutoff to the next 6am, so a night out stays on one chart.
 function hourlyBuckets(dayDrinks) {
   const buckets = Array.from({ length: 24 }, (_, i) => {
     const hour = (DAY_CUTOFF_HOURS + i) % 24
@@ -102,7 +104,7 @@ export default function DayView({ drinks }) {
       <div style={{ ...card, padding: '20px 8px 12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 16, paddingLeft: 12, paddingRight: 12 }}>
           <div style={{ fontSize: 13, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px' }}>Drinks by Hour</div>
-          <div style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}>2am – 2am</div>
+          <div style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}>{CUTOFF_LABEL} – {CUTOFF_LABEL}</div>
         </div>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={data} barCategoryGap="15%">

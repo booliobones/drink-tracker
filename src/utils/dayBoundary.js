@@ -1,7 +1,7 @@
-export const DAY_CUTOFF_HOURS = 2
+export const DAY_CUTOFF_HOURS = 6
 
-// A drink logged before 2am belongs to the previous calendar day
-// (e.g. 1am Sunday counts as Saturday night). Use this instead of
+// A drink logged before 6am belongs to the previous calendar day
+// (e.g. 4am Sunday counts as Saturday night). Use this instead of
 // `new Date(timestamp)` anywhere a "day" or "week" boundary is computed,
 // so the cutoff is consistent across the whole app.
 export function effectiveDay(timestamp) {
