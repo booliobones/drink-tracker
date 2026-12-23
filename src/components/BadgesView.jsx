@@ -61,7 +61,7 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
   return (
     <>
       {year < FIRST_SEASON
-        ? <div style={{ ...sectionLabel, marginTop: 0 }}>{year} preseason · counts start Jan 1</div>
+        ? <div style={{ ...sectionLabel, marginTop: 0 }}>{year} preseason · real season starts Jan 1</div>
         : <div style={{ ...sectionLabel, marginTop: 0 }}>{year} tracks</div>}
       {current.tracks.map(t => <Track key={t.id} t={t} />)}
 
