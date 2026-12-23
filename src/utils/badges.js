@@ -233,9 +233,13 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
 }
 
 // Years before the current one that have any drinks, newest first.
+// 2026 was the preseason: badges worked, but the friend group only joined in December, so it never
+// goes on the trophy shelf. Seasons that count start here.
+export const FIRST_SEASON = 2027
+
 export function pastYears(drinks, now = new Date()) {
   const thisYear = effectiveDay(now).getFullYear()
-  return [...new Set(drinks.map(d => effectiveDay(d.timestamp).getFullYear()))].filter(y => y < thisYear).sort((a, b) => b - a)
+  return [...new Set(drinks.map(d => effectiveDay(d.timestamp).getFullYear()))].filter(y => y < thisYear && y >= FIRST_SEASON).sort((a, b) => b - a)
 }
 
 // What logging one drink unlocks: badges earned and track levels reached that weren't there before.

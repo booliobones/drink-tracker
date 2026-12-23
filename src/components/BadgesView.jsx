@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { format } from 'date-fns'
-import { badgesForYear, pastYears } from '../utils/badges'
+import { badgesForYear, pastYears, FIRST_SEASON } from '../utils/badges'
 import { effectiveDay } from '../utils/dayBoundary'
 
 const sectionLabel = { fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', margin: '14px 0 8px' }
@@ -60,7 +60,9 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
 
   return (
     <>
-      <div style={{ ...sectionLabel, marginTop: 0 }}>{year} tracks</div>
+      {year < FIRST_SEASON
+        ? <div style={{ ...sectionLabel, marginTop: 0 }}>{year} preseason · counts start Jan 1</div>
+        : <div style={{ ...sectionLabel, marginTop: 0 }}>{year} tracks</div>}
       {current.tracks.map(t => <Track key={t.id} t={t} />)}
 
       <div style={sectionLabel}>One-time · {count(oneTime)} of {oneTime.length}</div>
