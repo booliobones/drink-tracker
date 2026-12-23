@@ -8,38 +8,74 @@ const sectionLabel = { fontSize: 11, color: 'var(--text3)', textTransform: 'uppe
 const row = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', marginBottom: 6, borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }
 const small = { fontSize: 11, color: 'var(--text3)' }
 
-function Track({ t }) {
+function Track({ t, onOpen }) {
   const goal = t.next ?? t.levels[t.levels.length - 1][0]
   const pct = Math.min(100, (t.value / goal) * 100)
   return (
-    <div style={{ ...row, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ fontSize: 18 }}>{t.emoji}</span>
-        <span style={{ fontSize: 14, color: 'var(--text)', flex: 1 }}>
-          {t.name} <span style={{ color: t.level ? 'var(--gold)' : 'var(--text3)', fontWeight: 700 }}>{t.level ? `Lvl ${t.level}` : 'Lvl 0'}</span>
-        </span>
-        <span style={{ ...small, fontFamily: 'var(--font-mono)' }}>
-          {t.best ? 'best ' : ''}{t.value.toLocaleString()}{t.next ? ` / ${t.next.toLocaleString()}` : ' · max'}
-        </span>
+    <button onClick={onOpen} style={{ ...row, width: '100%', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-body)', gap: 8 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ fontSize: 18 }}>{t.emoji}</span>
+          <span style={{ fontSize: 14, color: 'var(--text)', flex: 1 }}>
+            {t.name} <span style={{ color: t.level ? 'var(--gold)' : 'var(--text3)', fontWeight: 700 }}>{t.level ? `Lvl ${t.level}` : 'Lvl 0'}</span>
+          </span>
+          <span style={{ ...small, fontFamily: 'var(--font-mono)' }}>
+            {t.best ? 'best ' : ''}{t.value.toLocaleString()}{t.next ? ` / ${t.next.toLocaleString()}` : ' · max'}
+          </span>
+        </div>
+        <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 4, overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', background: 'var(--gold)', borderRadius: 99 }} />
+        </div>
       </div>
-      <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 4, overflow: 'hidden' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--gold)', borderRadius: 99 }} />
-      </div>
-      <div style={{ ...small, color: 'var(--text2)' }}>
-        {t.how}{t.next ? ` · Lvl ${t.level + 1} at ${t.next.toLocaleString()}` : ' · max level'}
-      </div>
-      {t.caption && <div style={{ ...small, fontStyle: 'italic' }}>"{t.caption}"</div>}
-    </div>
+      <span style={{ color: 'var(--text3)', fontSize: 18, lineHeight: 1 }}>›</span>
+    </button>
   )
 }
 
-// Pop-up details for one badge, centered on screen. Rendered on <body> so the page's fade-in
-// animation can't pin it to the page instead of the screen. Tap anywhere to close.
-function BadgeCard({ b, onClose }) {
-  const hidden = b.secret && !b.earned
+// Pop-up card centered on screen. Rendered on <body> so the page's fade-in animation can't pin it
+// to the page instead of the screen. Tap anywhere to close.
+function Popup({ onClose, gold, children }) {
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div className="fade-up" style={{ width: '100%', maxWidth: 320, background: 'var(--card)', border: `1px solid ${b.earned ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '24px 20px 18px', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
+      <div className="fade-up" style={{ width: '100%', maxWidth: 320, background: 'var(--card)', border: `1px solid ${gold ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '24px 20px 18px', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
+        {children}
+        <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 14 }}>Tap anywhere to close</div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+// A level track's full ladder. Captions for levels not reached yet stay hidden.
+function TrackCard({ t, onClose }) {
+  return (
+    <Popup onClose={onClose} gold={t.level > 0}>
+      <div style={{ fontSize: 44, lineHeight: 1 }}>{t.emoji}</div>
+      <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 10 }}>
+        {t.name} <span style={{ color: t.level ? 'var(--gold)' : 'var(--text3)' }}>· Lvl {t.level}</span>
+      </div>
+      <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6 }}>{t.how} · {t.best ? 'best ' : ''}{t.value.toLocaleString()}</div>
+      <div style={{ marginTop: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {t.levels.map(([n, caption], i) => {
+          const reached = i < t.level
+          return (
+            <div key={n} style={{ display: 'grid', gridTemplateColumns: '16px 44px 52px 1fr', gap: 6, alignItems: 'baseline', fontSize: 12, color: reached ? 'var(--text)' : 'var(--text3)' }}>
+              <span style={{ color: 'var(--gold)' }}>{reached ? '✓' : ''}</span>
+              <span style={{ fontWeight: 700 }}>Lvl {i + 1}</span>
+              <span style={{ fontFamily: 'var(--font-mono)' }}>{n.toLocaleString()}</span>
+              <span style={{ fontStyle: reached ? 'italic' : 'normal' }}>{reached ? `"${caption}"` : '???'}</span>
+            </div>
+          )
+        })}
+      </div>
+    </Popup>
+  )
+}
+
+function BadgeCard({ b, onClose }) {
+  const hidden = b.secret && !b.earned
+  return (
+    <Popup onClose={onClose} gold={!!b.earned}>
         <div style={{ fontSize: 52, lineHeight: 1, filter: b.earned ? 'none' : 'grayscale(1)', opacity: b.earned ? 1 : 0.45 }}>{hidden ? '❓' : b.emoji}</div>
         <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 12 }}>{b.name}</div>
         <div style={{ fontSize: 14, color: 'var(--text2)', marginTop: 6 }}>
@@ -61,10 +97,7 @@ function BadgeCard({ b, onClose }) {
         <div style={{ fontSize: 11, color: b.earned ? 'var(--gold)' : 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: 14 }}>
           {b.earned ? `Earned ${format(b.earned, 'MMM d')}` : 'Locked'}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 12 }}>Tap anywhere to close</div>
-      </div>
-    </div>,
-    document.body,
+    </Popup>
   )
 }
 
@@ -107,6 +140,7 @@ function BadgeSection({ label, list }) {
 
 export default function BadgesView({ drinks, limit, kingWeeks }) {
   const [showShelf, setShowShelf] = useState(false)
+  const [openTrack, setOpenTrack] = useState(null)
   const year = effectiveDay(new Date()).getFullYear()
   const current = useMemo(() => badgesForYear(drinks, year, { limit, kingWeeks }), [drinks, year, limit, kingWeeks])
   const shelf = useMemo(
@@ -122,7 +156,8 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
       {year < FIRST_SEASON
         ? <div style={{ ...sectionLabel, marginTop: 0 }}>{year} preseason · real season starts Jan 1</div>
         : <div style={{ ...sectionLabel, marginTop: 0 }}>{year} tracks</div>}
-      {current.tracks.map(t => <Track key={t.id} t={t} />)}
+      {current.tracks.map(t => <Track key={t.id} t={t} onOpen={() => setOpenTrack(t.id)} />)}
+      {openTrack && <TrackCard t={current.tracks.find(t => t.id === openTrack)} onClose={() => setOpenTrack(null)} />}
 
       <BadgeSection label="One-time" list={oneTime} />
       <BadgeSection label="Secret" list={secret} />
