@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { startOfWeek, format, subHours } from 'date-fns'
 import { effectiveDay } from '../utils/dayBoundary'
 import WeekFrequencyTable from './WeekFrequencyTable'
+import { newUnlocks } from '../utils/badges'
 
 const DRINK_TYPES = [
   { id: 'beer', label: 'Beer', emoji: '🍺', color: '#d4a017' },
@@ -31,6 +32,8 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   const [logged, setLogged] = useState(false)
   const [earlier, setEarlier] = useState(false)
   const [when, setWhen] = useState('')
+  const [unlocked, setUnlocked] = useState([])
+  const unlockTimer = useRef(null)
 
   const pickedTime = earlier && when ? new Date(when) : null
   const isFuture = pickedTime && pickedTime > new Date()
@@ -48,13 +51,43 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
 
   const handleLog = () => {
     if (!canLog) return
-    addDrink({ type: selected, description: description.trim(), ...(pickedTime && { timestamp: pickedTime.toISOString() }) })
+    const drink = { id: Date.now(), timestamp: (pickedTime || new Date()).toISOString(), type: selected, description: description.trim() }
+    let found = []
+    try { found = newUnlocks(drinks, drink, { limit: settings.weeklyLimit }) } catch { /* badges are a bonus; never block logging */ }
+    addDrink(drink)
+    if (found.length) {
+      setUnlocked(found)
+      clearTimeout(unlockTimer.current)
+      unlockTimer.current = setTimeout(() => setUnlocked([]), 6000)
+    }
     setLogged(true)
     setTimeout(() => { setSelected(null); setDescription(''); setLogged(false); setEarlier(false) }, 1400)
   }
 
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
+      {unlocked.length > 0 && (
+        <button onClick={() => setUnlocked([])} className="fade-up" style={{
+          position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 12px)', left: 16, right: 16, zIndex: 50,
+          maxWidth: 440, margin: '0 auto', boxSizing: 'border-box', textAlign: 'left', cursor: 'pointer',
+          background: 'var(--card)', border: '1px solid var(--gold)', borderRadius: 'var(--radius)',
+          padding: '12px 16px', boxShadow: '0 8px 24px rgba(0,0,0,0.45)', fontFamily: 'var(--font-body)',
+        }}>
+          <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginBottom: 6 }}>
+            🏅 {unlocked.length > 1 ? `${unlocked.length} badges unlocked` : 'Badge unlocked'}
+          </div>
+          {unlocked.map(u => (
+            <div key={u.id} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4 }}>
+              <span style={{ fontSize: 24 }}>{u.emoji}</span>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>{u.title}</div>
+                {u.how && <div style={{ fontSize: 12, color: 'var(--text2)' }}>{u.how}</div>}
+                {u.caption && <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic' }}>{u.caption}</div>}
+              </div>
+            </div>
+          ))}
+        </button>
+      )}
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>

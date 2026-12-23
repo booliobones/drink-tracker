@@ -46,27 +46,28 @@ export const TRACKS = [
 ]
 
 export const BADGES = [
-  { id: 'rainbow', emoji: '🌈', name: 'Taste the Rainbow', how: 'A beer, wine, cocktail and shot in one night', caption: 'Indecisive, or a connoisseur?' },
+  { id: 'rainbow', emoji: '🌈', name: 'Taste the Rainbow', how: 'Beer, wine, cocktail and shot in one night', caption: 'Indecisive, or a connoisseur?' },
   { id: 'nines', emoji: '🍺', name: '9/9/9', how: '9 beers in a night', caption: 'Nine beers. Nine. Beers.' },
   { id: 'frat', emoji: '🏠', name: 'Frat Party', how: '20 beers in a week', caption: 'Rush week never ended' },
   { id: 'psycho', emoji: '🔪', name: 'Psychopath', how: '5 shots in a night', caption: 'Who hurt you?' },
   { id: 'winemom', emoji: '🍷', name: 'Wine Mom', how: '10 glasses of wine in a week', caption: "It's not a problem, it's self-care" },
   { id: 'king', emoji: '👑', name: 'King of the Hill', how: 'Win a week on the Board', caption: 'Heavy is the head', needsAccount: true },
   { id: 'mixologist', emoji: '🍸', name: 'Mixologist', how: '5 cocktails in a night', caption: 'Your bartender knows your name' },
-  { id: 'weekend', emoji: '🏖️', name: 'Weekend Warrior', how: 'A month where every drink was Fri–Sun (10+ drinks)', caption: 'Disciplined debauchery' },
+  { id: 'weekend', emoji: '🏖️', name: 'Weekend Warrior', how: 'A month of Fri–Sun-only drinking (10+)', caption: 'Disciplined debauchery' },
   { id: 'double', emoji: '🔟', name: 'Double Digits', how: '10+ drinks in a night', caption: 'Hydrate. Please.' },
-  { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'Finish a week exactly at your limit', caption: 'Not one drink more' },
-  { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: '3 nights of 5+ drinks in one week', caption: 'A personal best nobody asked for' },
+  { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'A week exactly at your limit', caption: 'Not one drink more' },
+  { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
   { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
   // Secret: the name shows, but not how to earn it until you do.
   { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks before noon', caption: 'Mimosas count', secret: true },
   { id: 'irish', emoji: '☘️', name: 'Luck of the Irish', how: '5+ drinks on March 17', caption: "Not Irish? Doesn't matter", secret: true },
-  { id: 'blackout', emoji: '🦃', name: 'Blackout Wednesday', how: '5+ drinks the night before Thanksgiving', caption: 'Grateful for… what happened?', secret: true },
-  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 drinks in a row of the same type', caption: 'Ever thought about branching out?', secret: true },
-  { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink right after a 30+ day dry streak', caption: "Well, that didn't last", secret: true },
-  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: 'A drink 4 Sundays in a row', caption: 'Monday you is going to hate Sunday you', secret: true },
-  { id: 'friday13', emoji: '🔮', name: 'Friday the 13th', how: 'A drink on a Friday the 13th', caption: 'Tempting fate', secret: true },
-  { id: 'groundhog', emoji: '🦫', name: 'Groundhog Day', how: 'The same count (3+) three nights in a row', caption: "Didn't we do this yesterday?", secret: true },
+  { id: 'blackout', emoji: '🦃', name: 'Blackout Wednesday', how: '5+ drinks on Thanksgiving Eve', caption: 'Grateful for… what happened?', secret: true },
+  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?', secret: true },
+  { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink after 30+ dry days', caption: "Well, that didn't last", secret: true },
+  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: '4 Sundays in a row', caption: 'Monday you is going to hate Sunday you', secret: true },
+  { id: 'friday13', emoji: '🔮', name: 'Friday the 13th', how: 'A drink on Friday the 13th', caption: 'Tempting fate', secret: true },
+  { id: 'groundhog', emoji: '🦫', name: 'Groundhog Day', how: 'Same count (3+) 3 nights straight', caption: "Didn't we do this yesterday?", secret: true },
+  { id: 'headstart', emoji: '🎆', name: 'Head Start', how: 'A drink in the first hour of New Year\'s', caption: 'New year, same you', secret: true },
 ]
 
 const key = d => format(d, 'yyyy-MM-dd')
@@ -197,6 +198,11 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     }
   }
 
+  // By the clock, not the 2am rule: 12:00–12:59am on Jan 1 of this year. (The 2am rule files these
+  // drinks under Dec 31, so they're checked against every drink, not just this year's.)
+  const headStart = all.find(d => d.at.getFullYear() === year && d.at.getMonth() === 0 && d.at.getDate() === 1 && d.at.getHours() === 0 && d.at <= now)
+  if (headStart) earn('headstart', yearStart)
+
   if (kingWeeks) {
     const won = kingWeeks.filter(mon => addDays(mon, 3).getFullYear() === year).sort((a, b) => a - b)
     if (won.length) earn('king', addDays(won[0], 6))
@@ -225,4 +231,21 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
 export function pastYears(drinks, now = new Date()) {
   const thisYear = effectiveDay(now).getFullYear()
   return [...new Set(drinks.map(d => effectiveDay(d.timestamp).getFullYear()))].filter(y => y < thisYear).sort((a, b) => b - a)
+}
+
+// What logging one drink unlocks: badges earned and track levels reached that weren't there before.
+// Checks the drink's own year and the calendar year of its timestamp (Head Start sits across both).
+export function newUnlocks(drinks, drink, { limit } = {}) {
+  const at = new Date(drink.timestamp)
+  const years = [...new Set([effectiveDay(at).getFullYear(), at.getFullYear()])]
+  const after = [...drinks, drink]
+  const out = []
+  for (const year of years) {
+    const a = badgesForYear(drinks, year, { limit }), b = badgesForYear(after, year, { limit })
+    b.badges.forEach((x, i) => { if (x.earned && !a.badges[i].earned && !out.some(o => o.id === x.id)) out.push({ id: x.id, emoji: x.emoji, title: x.name, how: x.how, caption: x.caption }) })
+    b.tracks.forEach((t, i) => {
+      if (t.level > a.tracks[i].level && !out.some(o => o.id === t.id)) out.push({ id: t.id, emoji: t.emoji, title: `${t.name} lvl ${t.level}`, how: `${t.levels[t.level - 1][0]} ${t.unit}`, caption: t.caption })
+    })
+  }
+  return out
 }
