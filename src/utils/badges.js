@@ -37,7 +37,7 @@ export const TRACKS = [
     [100, 'Bold strategy'],
     [200, 'Your liver called. It wants to talk.'],
   ] },
-  { id: 'rules', emoji: '✅', name: 'Rule Follower', unit: 'weeks within your limit', levels: [
+  { id: 'rules', emoji: '😇', name: 'Rule Follower', unit: 'weeks within your limit', levels: [
     [4, 'A promising start'],
     [12, 'Three months of restraint'],
     [26, 'Half a year of good behavior'],
@@ -47,13 +47,17 @@ export const TRACKS = [
 
 export const BADGES = [
   { id: 'rainbow', emoji: '🌈', name: 'Taste the Rainbow', how: 'Beer, wine, cocktail and shot in one night', caption: 'Indecisive, or a connoisseur?' },
-  { id: 'nines', emoji: '🍺', name: '9/9/9', how: '9 beers in a night', caption: 'Nine beers. Nine. Beers.' },
+  { id: 'nines', emoji: '🌭', name: '9/9/9', how: '9 beers in a night', caption: 'Nine beers. Nine. Beers.' },
   { id: 'frat', emoji: '🏠', name: 'Frat Party', how: '20 beers in a week', caption: 'Rush week never ended' },
   { id: 'psycho', emoji: '🔪', name: 'Psychopath', how: '5 shots in a night', caption: 'Who hurt you?' },
   { id: 'winemom', emoji: '🍷', name: 'Wine Mom', how: '10 glasses of wine in a week', caption: "It's not a problem, it's self-care" },
   { id: 'king', emoji: '👑', name: 'King of the Hill', how: 'Win a week on the Board', caption: 'Heavy is the head', needsAccount: true },
   { id: 'mixologist', emoji: '🍸', name: 'Mixologist', how: '5 cocktails in a night', caption: 'Your bartender knows your name' },
   { id: 'double', emoji: '🔟', name: 'Double Digits', how: '10+ drinks in a night', caption: 'Hydrate. Please.' },
+  { id: 'heathen', emoji: '😈', name: 'Heathen', how: 'Go past your weekly limit in one night', caption: 'A whole week, gone in a night' },
+  { id: 'dd2', emoji: '🏀', name: 'Double-Double', how: '10+ of two drink types in one week', caption: 'Stuffing the stat sheet' },
+  { id: 'dd3', emoji: '⛹️', name: 'Triple-Double', how: '10+ of three drink types in one week', caption: 'Westbrook would be proud' },
+  { id: 'dd4', emoji: '🐐', name: 'Quadruple-Double', how: '10+ of all four drink types in one week', caption: 'Only four NBA players have ever done this' },
   { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'A week exactly at your limit', caption: 'Not one drink more' },
   { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
   { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
@@ -67,7 +71,7 @@ export const BADGES = [
   { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
   { id: 'fullhouse', emoji: '🃏', name: 'Rango Full House', how: '3 beers and 2 cocktails within an hour', caption: 'Got a little Babu in you?', secret: true },
   { id: 'jonny', emoji: '💵', name: 'Jonny Cash', how: 'Top the Board 3 weeks in a row', caption: 'Got cash?', secret: true, needsAccount: true },
-  { id: 'neil', emoji: '🗺️', name: 'Neil', how: 'Drinks in 10 different hours of one day', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
+  { id: 'neil', emoji: '👒', name: 'Neil Meal', how: 'Drinks in 10 different hours of one day', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
   { id: 'nakturnal', emoji: '🌙', name: 'Nak-turnal', how: '4 drinks between 1am and 6am', caption: 'Late night, when you need my love', secret: true },
   { id: 'bucket', emoji: '🪣', name: 'The Bucket', how: '15 nights of exactly 1 drink', caption: 'A responsible parent', secret: true },
 ]
@@ -138,9 +142,14 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (nt.shot >= 5) earn('psycho', d.day)
     if (nt.cocktail >= 5) earn('mixologist', d.day)
     if (nt.n >= 10) earn('double', d.day)
+    if (limit > 0 && nt.n > limit) earn('heathen', d.day)
     if (w.beer >= 20) earn('frat', d.day)
     if (w.wine >= 10) earn('winemom', d.day)
     if (w.bigNights >= 3) earn('hattrick', d.day)
+    const tens = ['beer', 'wine', 'cocktail', 'shot'].filter(t => w[t] >= 10).length
+    if (tens >= 2) earn('dd2', d.day)
+    if (tens >= 3) earn('dd3', d.day)
+    if (tens >= 4) earn('dd4', d.day)
     if (d.day.getDay() === 1 && nt.n >= 3) earn('mondays', d.day)
 
     // 6am to noon on the clock: the morning after the cutoff, not the tail end of last night.

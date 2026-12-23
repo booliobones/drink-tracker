@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
 import { badgesForYear, pastYears, FIRST_SEASON } from '../utils/badges'
 import { effectiveDay } from '../utils/dayBoundary'
@@ -29,20 +30,63 @@ function Track({ t }) {
   )
 }
 
-function Badge({ b }) {
+// Pop-up details for one badge, centered on screen. Rendered on <body> so the page's fade-in
+// animation can't pin it to the page instead of the screen. Tap anywhere to close.
+function BadgeCard({ b, onClose }) {
   const hidden = b.secret && !b.earned
-  return (
-    <div style={{ ...row, opacity: b.earned ? 1 : 0.55, borderColor: b.earned ? 'var(--gold)' : 'var(--border)' }}>
-      <span style={{ width: 24, textAlign: 'center', fontSize: 18 }}>{hidden ? '❓' : b.earned ? b.emoji : '🔒'}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, color: 'var(--text)' }}>{b.name}</div>
-        <div style={small}>
-          {hidden ? '???' : b.unknown && !b.earned ? `${b.how} · sign in to track` : b.how}
+  return createPortal(
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div className="fade-up" style={{ width: '100%', maxWidth: 320, background: 'var(--card)', border: `1px solid ${b.earned ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '24px 20px 18px', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
+        <div style={{ fontSize: 52, lineHeight: 1, filter: b.earned ? 'none' : 'grayscale(1)', opacity: b.earned ? 1 : 0.45 }}>{hidden ? '❓' : b.emoji}</div>
+        <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 12 }}>{b.name}</div>
+        <div style={{ fontSize: 14, color: 'var(--text2)', marginTop: 6 }}>
+          {hidden ? 'Secret. Keep drinking to find out.' : b.unknown && !b.earned ? `${b.how} · sign in to track` : b.how}
         </div>
-        {b.earned && <div style={{ ...small, color: 'var(--text2)', fontStyle: 'italic' }}>"{b.caption}"</div>}
+        {b.earned && <div style={{ fontSize: 13, color: 'var(--text3)', fontStyle: 'italic', marginTop: 8 }}>"{b.caption}"</div>}
+        <div style={{ fontSize: 11, color: b.earned ? 'var(--gold)' : 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: 14 }}>
+          {b.earned ? `Earned ${format(b.earned, 'MMM d')}` : 'Locked'}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 12 }}>Tap anywhere to close</div>
       </div>
-      {b.earned && <span style={{ ...small, whiteSpace: 'nowrap' }}>{format(b.earned, 'MMM d')}</span>}
-    </div>
+    </div>,
+    document.body,
+  )
+}
+
+// Badges as a uniform grid: earned first (newest first) in color, locked greyed out, secret ones as ❓.
+// Tap any tile for its details.
+function BadgeSection({ label, list }) {
+  const [open, setOpen] = useState(null)
+  const earned = list.filter(b => b.earned).sort((a, b) => b.earned - a.earned)
+  const tiles = [...earned, ...list.filter(b => !b.earned)]
+  const picked = tiles.find(b => b.id === open)
+  return (
+    <>
+      <div style={sectionLabel}>{label} · {earned.length} of {list.length}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
+        {tiles.map(b => {
+          const hidden = b.secret && !b.earned
+          const active = open === b.id
+          return (
+            <button key={b.id} onClick={() => setOpen(o => (o === b.id ? null : b.id))} style={{
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 4px 8px',
+              cursor: 'pointer', borderRadius: 'var(--radius-sm)', fontFamily: 'var(--font-body)',
+              background: active ? 'var(--bg3)' : 'transparent',
+              border: `1px solid ${active ? 'var(--text2)' : b.earned ? 'var(--gold)' : 'var(--border)'}`,
+            }}>
+              <span style={{ fontSize: 26, lineHeight: 1, filter: b.earned ? 'none' : 'grayscale(1)', opacity: b.earned ? 1 : 0.4 }}>
+                {hidden ? '❓' : b.emoji}
+              </span>
+              <span style={{
+                fontSize: 11, lineHeight: 1.2, textAlign: 'center', color: b.earned ? 'var(--text)' : 'var(--text3)',
+                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+              }}>{b.name}</span>
+            </button>
+          )
+        })}
+      </div>
+      {picked && <BadgeCard b={picked} onClose={() => setOpen(null)} />}
+    </>
   )
 }
 
@@ -65,11 +109,8 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
         : <div style={{ ...sectionLabel, marginTop: 0 }}>{year} tracks</div>}
       {current.tracks.map(t => <Track key={t.id} t={t} />)}
 
-      <div style={sectionLabel}>One-time · {count(oneTime)} of {oneTime.length}</div>
-      {[...oneTime].sort((a, b) => (b.earned ? 1 : 0) - (a.earned ? 1 : 0)).map(b => <Badge key={b.id} b={b} />)}
-
-      <div style={sectionLabel}>Secret · {count(secret)} of {secret.length}</div>
-      {[...secret].sort((a, b) => (b.earned ? 1 : 0) - (a.earned ? 1 : 0)).map(b => <Badge key={b.id} b={b} />)}
+      <BadgeSection label="One-time" list={oneTime} />
+      <BadgeSection label="Secret" list={secret} />
 
       <button onClick={() => setShowShelf(s => !s)} style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 12, cursor: 'pointer', padding: '10px 0 0' }}>
         {showShelf ? 'Trophy shelf ▴' : 'Trophy shelf ▾'}
