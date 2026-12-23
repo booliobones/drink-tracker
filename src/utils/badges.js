@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, endOfMonth, format, startOfWeek } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, startOfWeek } from 'date-fns'
 import { effectiveDay } from './dayBoundary'
 
 // Personal badges, calculated on the phone from the drinks it has. Everything resets each calendar
@@ -53,20 +53,15 @@ export const BADGES = [
   { id: 'winemom', emoji: '🍷', name: 'Wine Mom', how: '10 glasses of wine in a week', caption: "It's not a problem, it's self-care" },
   { id: 'king', emoji: '👑', name: 'King of the Hill', how: 'Win a week on the Board', caption: 'Heavy is the head', needsAccount: true },
   { id: 'mixologist', emoji: '🍸', name: 'Mixologist', how: '5 cocktails in a night', caption: 'Your bartender knows your name' },
-  { id: 'weekend', emoji: '🏖️', name: 'Weekend Warrior', how: 'A month of Fri–Sun-only drinking (10+)', caption: 'Disciplined debauchery' },
   { id: 'double', emoji: '🔟', name: 'Double Digits', how: '10+ drinks in a night', caption: 'Hydrate. Please.' },
   { id: 'precision', emoji: '🎯', name: 'Precision Engineering', how: 'A week exactly at your limit', caption: 'Not one drink more' },
   { id: 'hattrick', emoji: '🎩', name: 'Hat Trick', how: 'Three 5+ nights in one week', caption: 'A personal best nobody asked for' },
   { id: 'mondays', emoji: '☕', name: 'Case of the Mondays', how: '3+ drinks on a Monday', caption: 'Mondays, am I right?' },
+  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks between 6am and noon', caption: 'Mimosas count' },
+  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: '4 Sundays in a row', caption: 'Monday you is going to hate Sunday you' },
+  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?' },
   // Secret: the name shows, but not how to earn it until you do.
-  { id: 'early', emoji: '🌅', name: 'Early Riser', how: '3 drinks between 6am and noon', caption: 'Mimosas count', secret: true },
-  { id: 'irish', emoji: '☘️', name: 'Luck of the Irish', how: '5+ drinks on March 17', caption: "Not Irish? Doesn't matter", secret: true },
-  { id: 'blackout', emoji: '🦃', name: 'Blackout Wednesday', how: '5+ drinks on Thanksgiving Eve', caption: 'Grateful for… what happened?', secret: true },
-  { id: 'habit', emoji: '🔁', name: 'Creature of Habit', how: '50 of the same drink in a row', caption: 'Ever thought about branching out?', secret: true },
   { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink after 30+ dry days', caption: "Well, that didn't last", secret: true },
-  { id: 'scaries', emoji: '😱', name: 'Sunday Scaries', how: '4 Sundays in a row', caption: 'Monday you is going to hate Sunday you', secret: true },
-  { id: 'friday13', emoji: '🔮', name: 'Friday the 13th', how: 'A drink on Friday the 13th', caption: 'Tempting fate', secret: true },
-  { id: 'groundhog', emoji: '🦫', name: 'Groundhog Day', how: 'Same count (3+) 3 nights straight', caption: "Didn't we do this yesterday?", secret: true },
   { id: 'headstart', emoji: '🎆', name: 'Head Start', how: 'A drink in the first hour of New Year\'s', caption: 'New year, same you', secret: true },
   { id: 'huo', emoji: '😤', name: 'The Huo', how: '3 shots within an hour', caption: 'Get angry. Channel your inner incel.', secret: true },
   { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
@@ -80,12 +75,6 @@ export const BADGES = [
 const key = d => format(d, 'yyyy-MM-dd')
 const monday = d => startOfWeek(d, { weekStartsOn: 1 })
 const levelOf = (value, levels) => levels.filter(([at]) => value >= at).length
-
-function thanksgivingEve(year) {
-  const nov1 = new Date(year, 10, 1)
-  const firstThursday = 1 + ((4 - nov1.getDay() + 7) % 7)
-  return new Date(year, 10, firstThursday + 21 - 1)
-}
 
 // kingWeeks: Mondays (Date) of weeks this person won on the Board, or null if unknown (signed out).
 export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new Date() } = {}) {
@@ -134,7 +123,6 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   // Walk drinks in time order; badges are earned at the drink that crosses the threshold.
   const night = new Map(), week = new Map(), morning = new Map(), late = new Map()
   const HOUR = 60 * 60 * 1000
-  const tgEve = key(thanksgivingEve(year))
   let habitType = null, habitRun = 0
   yd.forEach((d, idx) => {
     const k = key(d.day), wk = key(monday(d.day))
@@ -154,9 +142,6 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (w.wine >= 10) earn('winemom', d.day)
     if (w.bigNights >= 3) earn('hattrick', d.day)
     if (d.day.getDay() === 1 && nt.n >= 3) earn('mondays', d.day)
-    if (d.day.getMonth() === 2 && d.day.getDate() === 17 && nt.n >= 5) earn('irish', d.day)
-    if (k === tgEve && nt.n >= 5) earn('blackout', d.day)
-    if (d.day.getDay() === 5 && d.day.getDate() === 13) earn('friday13', d.day)
 
     // 6am to noon on the clock: the morning after the cutoff, not the tail end of last night.
     const hour = d.at.getHours()
@@ -190,14 +175,6 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (habitRun >= 50) earn('habit', d.day)
   })
 
-  nightList.forEach((nt, i) => {
-    if (i >= 2) {
-      const [a, b] = [nightList[i - 2], nightList[i - 1]]
-      if (nt.n >= 3 && a.n === nt.n && b.n === nt.n &&
-        differenceInCalendarDays(nt.date, a.date) === 2) earn('groundhog', nt.date)
-    }
-  })
-
   // Finished nights only: tonight could still turn into two.
   const oneDrinkNights = nightList.filter(nt => nt.n === 1 && nt.date <= lastCompleteDay)
   if (oneDrinkNights.length >= 15) earn('bucket', oneDrinkNights[14].date)
@@ -208,14 +185,6 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     sundayRun = i && differenceInCalendarDays(s.date, sundays[i - 1].date) === 7 ? sundayRun + 1 : 1
     if (sundayRun >= 4) earn('scaries', s.date)
   })
-
-  // Finished months only: every drink on a Fri, Sat or Sun, and at least 10 of them.
-  for (let m = 0; m < 12; m++) {
-    const end = endOfMonth(new Date(year, m, 1))
-    if (end > lastCompleteDay) break
-    const inMonth = yd.filter(d => d.day.getMonth() === m)
-    if (inMonth.length >= 10 && inMonth.every(d => [5, 6, 0].includes(d.day.getDay()))) earn('weekend', end)
-  }
 
   // Finished weeks that belong to this year (by their Thursday), from when the person started logging.
   let weeksWithin = 0
