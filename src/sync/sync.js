@@ -42,15 +42,22 @@ export function forgetDeviceLink() {
   localStorage.removeItem(DELETED_KEY)
 }
 
+// The tz_offset column was added later. If the database doesn't have it yet, sync carries on without
+// it rather than failing (drinks then fall back to New York time on other phones).
+let hasTzColumn = true
+const missingTz = error => error && /tz_offset/.test(error.message || '')
+
 async function fetchAllServerRows(userId) {
   const rows = []
   for (let from = 0; ; from += PAGE) {
-    const res = await supabase
+    const query = () => supabase
       .from('drinks')
-      .select('client_id, type, description, timestamp, deleted_at')
+      .select(hasTzColumn ? 'client_id, type, description, timestamp, deleted_at, tz_offset' : 'client_id, type, description, timestamp, deleted_at')
       .eq('user_id', userId)
       .order('client_id')
       .range(from, from + PAGE - 1)
+    let res = await query()
+    if (hasTzColumn && missingTz(res.error)) { hasTzColumn = false; res = await query() }
     check(res)
     rows.push(...res.data)
     if (res.data.length < PAGE) return rows
@@ -72,7 +79,7 @@ function mergeServerRows(prev, serverRows) {
   const byId = new Map(serverRows.map(r => [Number(r.client_id), r]))
   const added = additions.map(id => {
     const r = byId.get(id)
-    return { id, type: r.type, description: r.description ?? '', timestamp: new Date(r.timestamp).toISOString() }
+    return { id, type: r.type, description: r.description ?? '', timestamp: new Date(r.timestamp).toISOString(), ...(Number.isFinite(r.tz_offset) && { tzOffset: r.tz_offset }) }
   })
   return [...kept, ...added].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
 }
@@ -109,10 +116,17 @@ export async function syncDrinks(userId, getLocalDrinks, setDrinks) {
       type: d.type,
       description: d.description || null,
       timestamp: d.timestamp,
-      effective_date: format(effectiveDay(d.timestamp), 'yyyy-MM-dd'),
+      effective_date: format(effectiveDay(d), 'yyyy-MM-dd'),
+      tz_offset: Number.isFinite(d.tzOffset) ? d.tzOffset : null,
     }))
   for (const rows of chunks(toUpload, CHUNK)) {
-    check(await supabase.from('drinks').upsert(rows, { onConflict: 'user_id,client_id', ignoreDuplicates: true }))
+    const upload = () => supabase.from('drinks').upsert(
+      hasTzColumn ? rows : rows.map(r => { const c = { ...r }; delete c.tz_offset; return c }),
+      { onConflict: 'user_id,client_id', ignoreDuplicates: true },
+    )
+    let res = await upload()
+    if (hasTzColumn && missingTz(res.error)) { hasTzColumn = false; res = await upload() }
+    check(res)
   }
 
   setDrinks(prev => mergeServerRows(prev, serverRows))

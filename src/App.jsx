@@ -62,7 +62,11 @@ export default function App() {
 
   const sync = useSync(drinks, setDrinks)
 
-  const addDrink = (drink) => setDrinks(prev => [...prev, { id: Date.now(), timestamp: new Date().toISOString(), ...drink }])
+  // Each drink keeps the time-zone offset it was logged in, so travel never shifts its day or time.
+  const addDrink = (drink) => setDrinks(prev => {
+    const d = { id: Date.now(), timestamp: new Date().toISOString(), ...drink }
+    return [...prev, { ...d, tzOffset: Number.isFinite(d.tzOffset) ? d.tzOffset : new Date(d.timestamp).getTimezoneOffset() }]
+  })
   const deleteDrink = (id) => {
     recordDeletion(id)
     setDrinks(prev => prev.filter(d => d.id !== id))

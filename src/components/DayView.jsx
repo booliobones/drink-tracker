@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { addDays, format, isSameDay } from 'date-fns'
-import { effectiveDay, DAY_CUTOFF_HOURS } from '../utils/dayBoundary'
+import { effectiveDay, wallClock, DAY_CUTOFF_HOURS } from '../utils/dayBoundary'
 import { DRINK_TYPES, DRINK_COLORS } from '../utils/drinkTypes'
 
 const CUTOFF_LABEL = `${DAY_CUTOFF_HOURS % 12 || 12}${DAY_CUTOFF_HOURS < 12 ? 'am' : 'pm'}`
@@ -21,7 +21,7 @@ function hourlyBuckets(dayDrinks) {
     return b
   })
   dayDrinks.forEach(d => {
-    const b = buckets[(new Date(d.timestamp).getHours() - DAY_CUTOFF_HOURS + 24) % 24]
+    const b = buckets[(wallClock(d).getHours() - DAY_CUTOFF_HOURS + 24) % 24]
     b[d.type] = (b[d.type] || 0) + 1
     b.total++
   })
@@ -51,20 +51,20 @@ export function StackTooltip({ active, payload, title }) {
 export default function DayView({ drinks }) {
   const today = effectiveDay(new Date())
   const [day, setDay] = useState(() => {
-    const days = drinks.map(d => effectiveDay(d.timestamp)).filter(d => d <= today)
+    const days = drinks.map(d => effectiveDay(d)).filter(d => d <= today)
     return days.length ? new Date(Math.max(...days)) : today
   })
 
   const dayDrinks = drinks
-    .filter(d => isSameDay(effectiveDay(d.timestamp), day))
+    .filter(d => isSameDay(effectiveDay(d), day))
     .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
   const data = hourlyBuckets(dayDrinks)
   const total = dayDrinks.length
   const canGoForward = day < today
 
-  const first = total ? new Date(dayDrinks[0].timestamp) : null
-  const last = total ? new Date(dayDrinks[total - 1].timestamp) : null
-  const spanHours = total > 1 ? (last - first) / 3600e3 : 0
+  const first = total ? wallClock(dayDrinks[0]) : null
+  const last = total ? wallClock(dayDrinks[total - 1]) : null
+  const spanHours = total > 1 ? (new Date(dayDrinks[total - 1].timestamp) - new Date(dayDrinks[0].timestamp)) / 3600e3 : 0
   // Floor the span at an hour so a quick round of shots doesn't read as 20 drinks/hour.
   const pace = total > 1 ? (total / Math.max(spanHours, 1)).toFixed(1) : null
 

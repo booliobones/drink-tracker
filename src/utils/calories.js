@@ -13,7 +13,7 @@ export function totalCalories(drinks) {
 
 export function caloriesThisYear(drinks, now = new Date()) {
   const year = effectiveDay(now).getFullYear()
-  return totalCalories(drinks.filter(d => effectiveDay(d.timestamp).getFullYear() === year))
+  return totalCalories(drinks.filter(d => effectiveDay(d).getFullYear() === year))
 }
 
 const DAILY_CALORIES = 2000

@@ -13,6 +13,7 @@ create table public.drinks (
   description text,
   timestamp timestamptz not null,
   effective_date date not null,
+  tz_offset smallint check (tz_offset between -840 and 720), -- minutes behind UTC when logged; null = New York
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
   primary key (user_id, client_id)
@@ -185,3 +186,7 @@ $$;
 
 revoke execute on function public.get_my_weeks_won(date) from public, anon;
 grant execute on function public.get_my_weeks_won(date) to authenticated;
+
+-- Added Dec 2026: the time-zone offset each drink was logged in (null for older drinks = New York).
+alter table public.drinks add column if not exists tz_offset smallint
+  check (tz_offset between -840 and 720);

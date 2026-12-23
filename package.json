@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "TZ=America/New_York vitest run"
+    "test": "TZ=America/New_York vitest run && TZ=Asia/Kolkata vitest run src/utils/travel.test.js && TZ=Europe/London vitest run src/utils/travel.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

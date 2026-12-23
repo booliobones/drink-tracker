@@ -15,7 +15,7 @@ export default function WeekView({ drinks, limit }) {
 
   const data = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i)
-    const dayDrinks = drinks.filter(d => isSameDay(effectiveDay(d.timestamp), date))
+    const dayDrinks = drinks.filter(d => isSameDay(effectiveDay(d), date))
     const b = { label: format(date, 'EEE'), date, total: dayDrinks.length }
     DRINK_TYPES.forEach(t => { b[t] = dayDrinks.filter(d => d.type === t).length })
     return b

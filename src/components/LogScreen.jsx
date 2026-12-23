@@ -44,7 +44,7 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
   const weekView = settings.weekView === 'frequency' ? 'frequency' : 'count'
   const weekStart = startOfWeek(effectiveDay(new Date()), { weekStartsOn: 1 })
 
-  const weekCount = drinks.filter(d => effectiveDay(d.timestamp) >= weekStart).length
+  const weekCount = drinks.filter(d => effectiveDay(d) >= weekStart).length
   const remaining = settings.weeklyLimit - weekCount
   const pct = Math.min((weekCount / settings.weeklyLimit) * 100, 100)
   const barColor = pct >= 90 ? 'var(--red)' : pct >= 65 ? 'var(--amber)' : 'var(--gold)'
@@ -52,7 +52,8 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
 
   const handleLog = () => {
     if (!canLog) return
-    const drink = { id: Date.now(), timestamp: (pickedTime || new Date()).toISOString(), type: selected, description: description.trim() }
+    const loggedAt = pickedTime || new Date()
+    const drink = { id: Date.now(), timestamp: loggedAt.toISOString(), tzOffset: loggedAt.getTimezoneOffset(), type: selected, description: description.trim() }
     let found = []
     try { found = newUnlocks(drinks, drink, { limit: settings.weeklyLimit }) } catch { /* badges are a bonus; never block logging */ }
     addDrink(drink)

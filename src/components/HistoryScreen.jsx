@@ -1,11 +1,11 @@
 import { format, isSameDay, isSameWeek, subDays } from 'date-fns'
-import { effectiveDay } from '../utils/dayBoundary'
+import { effectiveDay, wallClock } from '../utils/dayBoundary'
 import { DRINK_EMOJI, DRINK_COLORS } from '../utils/drinkTypes'
 
 function groupByDay(drinks) {
   const groups = {}
   ;[...drinks].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).forEach(d => {
-    const day = effectiveDay(d.timestamp)
+    const day = effectiveDay(d)
     const key = format(day, 'yyyy-MM-dd')
     if (!groups[key]) groups[key] = { date: day, items: [] }
     groups[key].items.push(d)
@@ -44,7 +44,7 @@ export default function HistoryScreen({ drinks, deleteDrink }) {
                   {drink.description && <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{drink.description}</div>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
-                  <span style={{ fontSize: 12, color: 'var(--text3)' }}>{format(new Date(drink.timestamp), 'h:mm a')}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text3)' }}>{format(wallClock(drink), 'h:mm a')}</span>
                   <button onClick={() => deleteDrink(drink.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text3)', fontSize: 14, padding: '2px 4px' }}>✕</button>
                 </div>
               </div>

@@ -8,7 +8,7 @@ export default function WeekFrequencyTable({ drinks, compact }) {
   const weekStart = startOfWeek(today, { weekStartsOn: 1 })
   const days = DAYS.map((label, i) => {
     const date = addDays(weekStart, i)
-    const count = drinks.filter(d => isSameDay(effectiveDay(d.timestamp), date)).length
+    const count = drinks.filter(d => isSameDay(effectiveDay(d), date)).length
     return { label, count, isToday: isSameDay(date, today) }
   })
   const drankDays = days.filter(d => d.count > 0).length

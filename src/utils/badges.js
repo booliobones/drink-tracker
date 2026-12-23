@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, startOfWeek } from 'date-fns'
-import { effectiveDay } from './dayBoundary'
+import { effectiveDay, wallClock } from './dayBoundary'
 
 // Personal badges, calculated on the phone from the drinks it has. Everything resets each calendar
 // year; past years are kept for the trophy shelf. "Night" means the effective day (6am cutoff).
@@ -89,9 +89,10 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   const yearEnd = new Date(year, 11, 31)
   const lastCompleteDay = isCurrent ? addDays(today, -1) : yearEnd
 
-  const all = drinks.map(d => ({ ...d, day: effectiveDay(d.timestamp), at: new Date(d.timestamp) }))
+  // day: the night it counts toward. at: the clock where it was logged. ms: the real moment.
+  const all = drinks.map(d => ({ ...d, day: effectiveDay(d), at: wallClock(d), ms: new Date(d.timestamp).getTime() }))
   const firstEver = all.length ? new Date(Math.min(...all.map(d => d.day))) : null
-  const yd = all.filter(d => d.day.getFullYear() === year && d.day <= today).sort((a, b) => a.at - b.at)
+  const yd = all.filter(d => d.day.getFullYear() === year && d.day <= today).sort((a, b) => a.ms - b.ms)
 
   const nights = new Map() // key -> { date, n }
   for (const d of yd) {
@@ -171,7 +172,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
 
     // Clock-based windows ending at this drink. yd is in time order, so look back from here.
     let shots = 0, beers = 0, cocktails = 0
-    for (let j = idx; j >= 0 && d.at - yd[j].at <= HOUR; j--) {
+    for (let j = idx; j >= 0 && d.ms - yd[j].ms <= HOUR; j--) {
       const e = yd[j]
       if (e.type === 'shot') shots++
       if (e.type === 'beer') beers++
@@ -220,7 +221,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
 
   // By the clock, not the 6am cutoff: 12:00–12:59am on Jan 1 of this year. (The cutoff files these
   // drinks under Dec 31, so they're checked against every drink, not just this year's.)
-  const headStart = all.find(d => d.at.getFullYear() === year && d.at.getMonth() === 0 && d.at.getDate() === 1 && d.at.getHours() === 0 && d.at <= now)
+  const headStart = all.find(d => d.at.getFullYear() === year && d.at.getMonth() === 0 && d.at.getDate() === 1 && d.at.getHours() === 0 && d.ms <= now.getTime())
   if (headStart) earn('headstart', yearStart)
 
   if (kingWeeks) {
@@ -270,14 +271,13 @@ export const FIRST_SEASON = 2027
 
 export function pastYears(drinks, now = new Date()) {
   const thisYear = effectiveDay(now).getFullYear()
-  return [...new Set(drinks.map(d => effectiveDay(d.timestamp).getFullYear()))].filter(y => y < thisYear && y >= FIRST_SEASON).sort((a, b) => b - a)
+  return [...new Set(drinks.map(d => effectiveDay(d).getFullYear()))].filter(y => y < thisYear && y >= FIRST_SEASON).sort((a, b) => b - a)
 }
 
 // What logging one drink unlocks: badges earned and track levels reached that weren't there before.
 // Checks the drink's own year and the calendar year of its timestamp (Head Start sits across both).
 export function newUnlocks(drinks, drink, { limit, now = new Date() } = {}) {
-  const at = new Date(drink.timestamp)
-  const years = [...new Set([effectiveDay(at).getFullYear(), at.getFullYear()])]
+  const years = [...new Set([effectiveDay(drink).getFullYear(), wallClock(drink).getFullYear()])]
   const after = [...drinks, drink]
   const out = []
   for (const year of years) {

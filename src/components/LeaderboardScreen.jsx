@@ -267,7 +267,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
   return (
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF'], ['badges', 'Badges']].map(([p, text]) => (
+        {[['week', 'Week'], ['year', 'Year'], ['badges', 'Badges'], ['hof', 'HOF']].map(([p, text]) => (
           <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1 }}>{text}</button>
         ))}
       </div>

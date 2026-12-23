@@ -5,7 +5,7 @@ import { effectiveDay } from './dayBoundary'
 // Averages are per 7 days actually elapsed: a week in progress (or the partial first week, or a week
 // clipped by a month edge) counts as the fraction of a week it covers. "Lightest" skips the week in progress.
 export function reportStats(weeks, drinks, limit, now = new Date()) {
-  const firstDay = new Date(Math.min(...drinks.map(d => effectiveDay(d.timestamp))))
+  const firstDay = new Date(Math.min(...drinks.map(d => effectiveDay(d))))
   const firstWeek = startOfWeek(firstDay, { weekStartsOn: 1 })
   const today = effectiveDay(now)
   const currentWeek = startOfWeek(today, { weekStartsOn: 1 })
@@ -13,7 +13,7 @@ export function reportStats(weeks, drinks, limit, now = new Date()) {
   const completed = sinceStart.filter(w => w.weekStart < currentWeek)
 
   const inCountedWeek = d => {
-    const t = effectiveDay(d.timestamp)
+    const t = effectiveDay(d)
     return sinceStart.some(w => t >= w.start && t <= w.end)
   }
   const daysCounted = sinceStart.reduce((sum, w) => {
@@ -23,7 +23,7 @@ export function reportStats(weeks, drinks, limit, now = new Date()) {
   }, 0)
   const weeksElapsed = daysCounted / 7
 
-  const drinkingDays = new Set(drinks.filter(inCountedWeek).map(d => format(effectiveDay(d.timestamp), 'yyyy-MM-dd'))).size
+  const drinkingDays = new Set(drinks.filter(inCountedWeek).map(d => format(effectiveDay(d), 'yyyy-MM-dd'))).size
 
   return {
     avg: weeksElapsed ? sinceStart.reduce((s, w) => s + w.total, 0) / weeksElapsed : null,

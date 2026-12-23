@@ -52,7 +52,7 @@ function buildData(drinks, view, offsetMonth, offsetYear) {
   if (view === 'alltime') {
     if (!drinks.length) return { data: [] }
     const sorted = [...drinks].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
-    start = startOfWeek(effectiveDay(sorted[0].timestamp), { weekStartsOn: 1 })
+    start = startOfWeek(effectiveDay(sorted[0]), { weekStartsOn: 1 })
   }
 
   const weeks = eachWeekOfInterval({ start, end }, { weekStartsOn: 1 })
@@ -60,7 +60,7 @@ function buildData(drinks, view, offsetMonth, offsetYear) {
     const we = endOfWeek(ws, { weekStartsOn: 1 })
     const clampedStart = ws < start ? start : ws
     const clampedEnd = we > end ? end : we
-    const wd = drinks.filter(d => { const t = effectiveDay(d.timestamp); return t >= clampedStart && t <= clampedEnd })
+    const wd = drinks.filter(d => { const t = effectiveDay(d); return t >= clampedStart && t <= clampedEnd })
     const entry = {
       label: view === 'month' ? `Week ${i + 1}` : format(ws, 'MMM d'),
       month: format(ws, 'MMM'),

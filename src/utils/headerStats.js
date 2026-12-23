@@ -16,7 +16,7 @@ export function headerStats(drinks, now = new Date()) {
   const year = today.getFullYear()
   const yearStart = startOfYear(today)
   const daysSoFar = differenceInCalendarDays(today, yearStart) + 1
-  const thisYear = drinks.filter(d => effectiveDay(d.timestamp).getFullYear() === year)
+  const thisYear = drinks.filter(d => effectiveDay(d).getFullYear() === year)
   const n = thisYear.length
   const stats = []
 
@@ -33,7 +33,7 @@ export function headerStats(drinks, now = new Date()) {
     caption: `That's ${jugs} gallon milk jug${jugs === 1 ? '' : 's'} this year`,
   })
 
-  const drinkingDays = new Set(thisYear.map(d => format(effectiveDay(d.timestamp), 'yyyy-MM-dd'))).size
+  const drinkingDays = new Set(thisYear.map(d => format(effectiveDay(d), 'yyyy-MM-dd'))).size
   stats.push({
     id: 'days', value: `${drinkingDays}`, unit: `of ${daysSoFar} days`,
     caption: `Drank on ${Math.round((drinkingDays / daysSoFar) * 100)}% of days this year`,
@@ -41,9 +41,9 @@ export function headerStats(drinks, now = new Date()) {
 
   if (drinks.length) {
     const last = drinks.reduce((m, d) => (d.timestamp > m.timestamp ? d : m))
-    const lastDay = effectiveDay(last.timestamp)
+    const lastDay = effectiveDay(last)
     const since = Math.max(0, differenceInCalendarDays(today, lastDay))
-    const tonight = drinks.filter(d => effectiveDay(d.timestamp).getTime() === today.getTime()).length
+    const tonight = drinks.filter(d => effectiveDay(d).getTime() === today.getTime()).length
     stats.push({
       id: 'since', value: `${since}`, unit: since === 1 ? 'day since last drink' : 'days since last drink',
       caption: since === 0 ? `${tonight} drink${tonight === 1 ? '' : 's'} so far today` : `Last drink: ${format(lastDay, 'EEE, MMM d')}`,
