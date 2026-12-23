@@ -14,7 +14,6 @@ const dangerBtn = { ...secondaryBtn, border: '1px solid #5a2020', background: 't
 const muted = { fontSize: 12, color: 'var(--text3)', lineHeight: 1.5 }
 const errorText = { fontSize: 12, color: 'var(--red)', marginTop: 8 }
 const MEDALS = ['🥇', '🥈', '🥉']
-const BADGES_SEEN_KEY = 'sip_badges_seen'
 
 // Last results from the server, kept on the device so the Board shows instantly on the next visit
 // while fresh numbers load in the background. Purely a display cache: drinks never come from here.
@@ -202,13 +201,7 @@ function DisplayNameForm({ userId, onSaved }) {
 }
 
 function Board({ userId, lastSynced, drinks, limit }) {
-  const [period, setPeriodState] = useState('week')
-  // "New" dot on Badges until this person opens it once on this device.
-  const [badgesSeen, setBadgesSeen] = useState(() => localStorage.getItem(BADGES_SEEN_KEY) === '1')
-  const setPeriod = p => {
-    setPeriodState(p)
-    if (p === 'badges' && !badgesSeen) { localStorage.setItem(BADGES_SEEN_KEY, '1'); setBadgesSeen(true) }
-  }
+  const [period, setPeriod] = useState('week')
   const [metric, setMetric] = useState('drinks')
   const [fetched, setFetched] = useState({})
   const [error, setError] = useState(null)
@@ -275,12 +268,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {[['week', 'Week'], ['year', 'Year'], ['hof', 'HOF'], ['badges', 'Badges']].map(([p, text]) => (
-          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
-            {text}
-            {p === 'badges' && !badgesSeen && (
-              <span aria-label="New" style={{ position: 'absolute', top: -5, right: -3, background: 'var(--red)', color: '#fff', fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 99, letterSpacing: '0.5px' }}>NEW</span>
-            )}
-          </button>
+          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1 }}>{text}</button>
         ))}
       </div>
       {!isBadges && <div style={label}>{title}</div>}

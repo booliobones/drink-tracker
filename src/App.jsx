@@ -5,10 +5,12 @@ import SettingsScreen from './components/SettingsScreen.jsx'
 import ReportsScreen from './components/ReportsScreen.jsx'
 import LeaderboardScreen from './components/LeaderboardScreen.jsx'
 import { headerStats } from './utils/headerStats.js'
+import { WHATS_NEW, LATEST_ID } from './utils/whatsNew.js'
 import { useSync } from './sync/useSync.js'
 import { recordDeletion } from './sync/sync.js'
 
 const HEADER_STAT_KEY = 'sip_header_stat'
+const WHATS_NEW_SEEN_KEY = 'sip_whats_new_seen'
 
 const NAV = [
   { id: 'log', label: 'Log', icon: '🥂' },
@@ -46,6 +48,18 @@ export default function App() {
   const stat = stats[statIndex]
   const nextStat = () => setStatPick(i => i + 1)
 
+  const [showWhatsNew, setShowWhatsNew] = useState(false)
+  const [showOlderNews, setShowOlderNews] = useState(false)
+  const [whatsNewSeen, setWhatsNewSeen] = useState(() => localStorage.getItem(WHATS_NEW_SEEN_KEY))
+  // Bottom sheet on phones, centered dialog on wider screens (desktop browsers).
+  const [wideScreen, setWideScreen] = useState(false)
+  const openWhatsNew = () => {
+    setWideScreen(window.matchMedia('(min-width: 600px)').matches)
+    setShowWhatsNew(true)
+    localStorage.setItem(WHATS_NEW_SEEN_KEY, LATEST_ID)
+    setWhatsNewSeen(LATEST_ID)
+  }
+
   const sync = useSync(drinks, setDrinks)
 
   const addDrink = (drink) => setDrinks(prev => [...prev, { id: Date.now(), timestamp: new Date().toISOString(), ...drink }])
@@ -65,7 +79,8 @@ export default function App() {
         background: 'var(--bg)',
         flexShrink: 0,
       }}>
-        <button onClick={nextStat} aria-label="Show another stat" style={{ all: 'unset', display: 'block', width: '100%', cursor: 'pointer' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <button onClick={nextStat} aria-label="Show another stat" style={{ all: 'unset', display: 'block', flex: 1, minWidth: 0, cursor: 'pointer' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <span style={{
               fontFamily: 'var(--font-display)',
@@ -95,7 +110,45 @@ export default function App() {
             {stat.caption}
           </div>
         </button>
+        <button onClick={openWhatsNew} aria-label="What's new" title="What's new" style={{
+          all: 'unset', position: 'relative', cursor: 'pointer', fontSize: 15, lineHeight: 1,
+          width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+          borderRadius: 99, background: 'var(--bg3)', border: '1px solid var(--text3)',
+        }}>
+          📣
+          {whatsNewSeen !== LATEST_ID && (
+            <span style={{ position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 99, background: 'var(--red)', border: '1px solid var(--bg)' }} />
+          )}
+        </button>
+        </div>
       </header>
+
+      {showWhatsNew && (
+        <div onClick={() => setShowWhatsNew(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 50, display: 'flex', alignItems: wideScreen ? 'center' : 'flex-end', justifyContent: 'center', padding: wideScreen ? 20 : 0 }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: 'var(--card)', border: '1px solid var(--border)', borderRadius: wideScreen ? 'var(--radius)' : 'var(--radius) var(--radius) 0 0',
+            width: '100%', maxWidth: 480, maxHeight: '75vh', overflowY: 'auto', padding: '18px 20px 28px',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <span style={{ fontFamily: 'var(--font-display)', fontSize: 18, color: 'var(--text)' }}>What's new</span>
+              <button onClick={() => setShowWhatsNew(false)} aria-label="Close" style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 20, cursor: 'pointer' }}>✕</button>
+            </div>
+            {WHATS_NEW.slice(0, showOlderNews ? WHATS_NEW.length : 1).map(entry => (
+              <div key={entry.id} style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 6 }}>{entry.date}</div>
+                {entry.items.map(item => (
+                  <div key={item} style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.5, marginBottom: 6 }}>{item}</div>
+                ))}
+              </div>
+            ))}
+            {WHATS_NEW.length > 1 && (
+              <button onClick={() => setShowOlderNews(o => !o)} style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 12, cursor: 'pointer', padding: 0 }}>
+                {showOlderNews ? 'Hide earlier updates ▴' : 'Earlier updates ▾'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <main style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         <Screen drinks={drinks} settings={settings} setSettings={setSettings} addDrink={addDrink} deleteDrink={deleteDrink} sync={sync} setDrinks={setDrinks} />
