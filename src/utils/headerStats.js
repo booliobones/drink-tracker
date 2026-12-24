@@ -1,9 +1,7 @@
 import { differenceInCalendarDays, format, getDaysInYear, startOfYear } from 'date-fns'
 import { effectiveDay } from './dayBoundary'
-import { totalCalories, caloriesToDaysOfFood } from './calories'
+import { totalCalories, caloriesToDaysOfFood, OUNCES_BY_TYPE } from './calories'
 
-// Standard pours, in fluid ounces.
-const OUNCES_BY_TYPE = { beer: 12, wine: 5, cocktail: 6, shot: 1.5 }
 const OUNCES_PER_GALLON = 128
 // Pace swings wildly in the first couple of weeks of a year, so it waits until then.
 const PACE_MIN_DAYS = 14

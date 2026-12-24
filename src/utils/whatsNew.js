@@ -2,6 +2,12 @@
 // shows a dot until someone opens it after a new entry appears. Ids only need to be unique.
 export const WHATS_NEW = [
   {
+    id: '2026-12-24', date: 'Dec 24', items: [
+      '🏅 50+ new badges, easiest first. Tap one to see how to get it.',
+      '🗂️ One-time badges fold to 3 rows. Tap Show all for the rest.',
+    ],
+  },
+  {
     id: '2026-12-23b', date: 'Dec 23', items: [
       '🌙 The day now ends at 6am, not 2am, so late nights count as one night.',
       '🏅 Badges on the Board: yearly levels, one-time and secret badges. They reset Jan 1.',

@@ -106,11 +106,206 @@ describe('unlock banner on logging', () => {
     const { newUnlocks } = await import('./badges')
     const night = ['beer', 'wine', 'cocktail'].map((t, i) => mk(at(11, 20, 20, i * 10), t))
     expect(newUnlocks(night, mk(at(11, 20, 21), 'shot'), { limit: 14, now: NOW }).map(u => u.id)).toContain('rainbow')
-    expect(newUnlocks(night, mk(at(11, 21, 21), 'beer'), { limit: 14, now: NOW })).toEqual([])
+    // Another beer the same night: nothing new (a beer on a new night would now earn One and Done).
+    expect(newUnlocks(night, mk(at(11, 20, 21), 'beer'), { limit: 14, now: NOW })).toEqual([])
   })
   it('reports Head Start for a drink just after midnight on New Year\'s', async () => {
     const { newUnlocks } = await import('./badges')
     const now = new Date(2027, 0, 1, 0, 40)
     expect(newUnlocks([], mk(new Date(2027, 0, 1, 0, 30)), { limit: 14, now }).map(u => u.id)).toContain('headstart')
+  })
+})
+
+describe('big-week ladder, Speedrun and Passport Stamp', () => {
+  // n drinks spread over Mon Nov 2 – Sun Nov 8, at most 12 a night so no single night badge interferes
+  const week = n => times(n, i => mk(at(11, 2 + (i % 7), 12 + Math.floor(i / 7)), ['beer', 'wine', 'cocktail', 'shot'][i % 4]))
+  it('each rung unlocks at its count within one Mon–Sun week', () => {
+    expect(earned(week(29))).not.toContain('rack')
+    expect(earned(week(30))).toContain('rack')
+    expect(earned(week(55))).toEqual(expect.arrayContaining(['rack', 'hands40', 'saratoga']))
+    expect(earned(week(55))).not.toContain('ruth')
+    expect(earned(week(70))).toEqual(expect.arrayContaining(['ruth', 'bonds']))
+    expect(badge(week(55), 'ruth').progress).toEqual({ value: 55, goal: 60, unit: 'drinks in a week' })
+  })
+  it('does not add up drinks across two weeks', () => {
+    const twoWeeks = [...times(20, i => mk(at(11, 6 + (i % 3), 18 + Math.floor(i / 3)))), ...times(20, i => mk(at(11, 9 + (i % 3), 18 + Math.floor(i / 3))))]
+    expect(earned(twoWeeks)).not.toContain('rack')
+  })
+  it('Speedrun: past the limit on Monday to Thursday nights only', () => {
+    const monThu = n => times(n, i => mk(at(11, 2 + (i % 4), 18, Math.floor(i / 4) * 10)))
+    expect(earned(monThu(15))).toContain('speedrun')
+    expect(earned(monThu(14))).not.toContain('speedrun')
+    expect(earned(monThu(15), { limit: 0 })).not.toContain('speedrun')
+    // 3am Friday still counts as Thursday night
+    expect(earned([...monThu(14), mk(at(11, 6, 3))])).toContain('speedrun')
+    expect(earned([...monThu(14), mk(at(11, 6, 20))])).not.toContain('speedrun')
+  })
+  it('Passport Stamp: a drink saved with a time zone outside the US', () => {
+    const d = (iso, tzOffset) => ({ id: ++id, timestamp: iso, type: 'beer', description: '', ...(tzOffset !== undefined && { tzOffset }) })
+    expect(earned([d('2026-11-28T15:30:00Z', -330)])).toContain('passport') // India
+    expect(earned([d('2026-11-28T20:00:00Z', 0)])).toContain('passport')    // London
+    expect(earned([d('2026-11-29T01:00:00Z', 300)])).not.toContain('passport') // New York
+    expect(earned([d('2026-11-29T06:00:00Z', 600)])).not.toContain('passport') // Hawaii
+    expect(earned([d('2026-11-29T01:00:00Z')])).not.toContain('passport')      // older drink, no zone saved
+  })
+})
+
+describe('Crescendo', () => {
+  const nights = counts => counts.flatMap((n, day) => times(n, i => mk(at(11, 2 + day, 18, i * 5))))
+  it('needs 4 nights in a row, each more than the last, 10+ in total', () => {
+    expect(earned(nights([1, 2, 3, 4]))).toContain('crescendo')
+    expect(earned(nights([2, 3, 5, 8]))).toContain('crescendo')
+    expect(earned(nights([1, 2, 3]))).not.toContain('crescendo')
+    expect(earned(nights([2, 3, 3, 5]))).not.toContain('crescendo') // a tie breaks it
+    expect(badge(nights([1, 2, 3]), 'crescendo').progress).toEqual({ value: 3, goal: 4, unit: 'rising nights in a row' })
+  })
+  it('a skipped night breaks the run', () => {
+    const gap = [...nights([1, 2]), ...times(3, i => mk(at(11, 5, 18, i * 5))), ...times(4, i => mk(at(11, 6, 18, i * 5)))] // Nov 2, 3, (4 off), 5, 6
+    expect(earned(gap)).not.toContain('crescendo')
+  })
+})
+
+describe('easy badges', () => {
+  it('First Pour, Mix It Up and Taco Tuesday', () => {
+    expect(earned([mk(at(3, 3, 20))])).toEqual(expect.arrayContaining(['firstpour', 'taco'])) // Tue Mar 3
+    expect(earned([mk(at(3, 4, 20))])).not.toContain('taco')
+    expect(earned([mk(at(3, 4, 20)), mk(at(3, 4, 21), 'wine')])).toContain('mixitup')
+  })
+  it('One and Done only counts a finished night', () => {
+    expect(earned([mk(at(11, 2, 20))])).toContain('oneanddone')
+    expect(earned([mk(at(12, 23, 13))])).not.toContain('oneanddone') // tonight could still turn into two
+  })
+  it('Day Drinker: 2 drinks noon–5pm on a weekday', () => {
+    expect(earned([mk(at(12, 1, 13)), mk(at(12, 1, 16, 30))])).toContain('daydrinker')   // Tuesday
+    expect(earned([mk(at(12, 1, 13)), mk(at(12, 1, 17, 30))])).not.toContain('daydrinker')
+    expect(earned([mk(at(12, 5, 13)), mk(at(12, 5, 14))])).not.toContain('daydrinker')   // Saturday
+  })
+  it('Brunch Club: 2 drinks 10am–2pm on a weekend', () => {
+    expect(earned([mk(at(12, 6, 10, 30)), mk(at(12, 6, 13))])).toContain('brunch')      // Sunday
+    expect(earned([mk(at(12, 4, 10, 30)), mk(at(12, 4, 13))])).not.toContain('brunch')  // Friday
+  })
+  it('School Night: 4+ on a Sunday–Thursday night', () => {
+    expect(earned(times(4, i => mk(at(12, 3, 19 + i))))).toContain('schoolnight')       // Thursday
+    expect(earned(times(4, i => mk(at(12, 4, 19 + i))))).not.toContain('schoolnight')   // Friday
+    expect(earned(times(3, i => mk(at(12, 3, 19 + i))))).not.toContain('schoolnight')
+  })
+  it('Six Pack, Dear Diary and Ball Drop', () => {
+    expect(earned(times(6, i => mk(at(12, 5, 18 + i))))).toContain('sixpack')
+    const noted = n => times(n, i => ({ ...mk(at(10, 1 + i, 20)), description: 'ipa' }))
+    expect(earned(noted(10))).toContain('diary')
+    expect(earned(noted(9))).not.toContain('diary')
+    expect(earned([mk(new Date(2026, 11, 31, 23)), mk(new Date(2026, 11, 30, 20))], { now: new Date(2027, 0, 1, 12) })).toContain('balldrop')
+  })
+  it('Dry Run: 3 dry days in a row, between drinks or up to yesterday', () => {
+    expect(earned([mk(at(11, 2, 20)), mk(at(11, 6, 20))])).toContain('dryrun')                       // 3 dry days between
+    expect(earned([mk(at(12, 20, 20)), mk(at(12, 22, 20))], { now: new Date(2026, 11, 23, 15) })).not.toContain('dryrun')
+  })
+})
+
+describe('second batch of easy and mid badges', () => {
+  it('Nightcap after midnight, Last Call after 3am', () => {
+    expect(earned([mk(at(12, 5, 0, 30))])).toContain('nightcap')
+    expect(earned([mk(at(12, 5, 0, 30))])).not.toContain('lastcall')
+    expect(earned([mk(at(12, 5, 3, 15))])).toEqual(expect.arrayContaining(['nightcap', 'lastcall']))
+    expect(earned([mk(at(12, 5, 23))])).not.toContain('nightcap')
+  })
+  it('Happy Hour: 2 drinks 4–7pm', () => {
+    expect(earned([mk(at(12, 4, 16, 30)), mk(at(12, 4, 18, 45))])).toContain('happyhour')
+    expect(earned([mk(at(12, 4, 16, 30)), mk(at(12, 4, 19, 5))])).not.toContain('happyhour')
+  })
+  it('Wine Down, Double Tap, Cocktail Hour', () => {
+    expect(earned([mk(at(12, 4, 20), 'wine'), mk(at(12, 4, 21), 'wine')])).toContain('winedown')
+    expect(earned([mk(at(12, 4, 20), 'shot'), mk(at(12, 4, 21), 'shot')])).toContain('doubletap')
+    expect(earned(times(3, i => mk(at(12, 4, 20 + i), 'cocktail')))).toContain('cocktailhour')
+    expect(earned(times(2, i => mk(at(12, 4, 20 + i), 'cocktail')))).not.toContain('cocktailhour')
+  })
+  it('Full Weekend needs Fri, Sat and Sun; Long Weekend adds Thursday', () => {
+    const fss = [mk(at(12, 4, 21)), mk(at(12, 5, 21)), mk(at(12, 6, 21))] // Fri Dec 4 – Sun Dec 6
+    expect(earned(fss)).toContain('fullweekend')
+    expect(earned(fss)).not.toContain('longweekend')
+    expect(earned([mk(at(12, 3, 21)), ...fss])).toContain('longweekend')
+    expect(earned([mk(at(12, 5, 21)), mk(at(12, 6, 21)), mk(at(12, 7, 21))])).not.toContain('fullweekend') // Sat–Mon
+    expect(badge([mk(at(12, 4, 21)), mk(at(12, 5, 21))], 'fullweekend').progress).toMatchObject({ value: 2, goal: 3 })
+  })
+  it('Two-a-Days: before 5pm and after 10pm the same night', () => {
+    expect(earned([mk(at(12, 5, 14)), mk(at(12, 5, 22, 30))])).toContain('twoadays')
+    expect(earned([mk(at(12, 5, 14)), mk(at(12, 6, 1))])).toContain('twoadays') // 1am is still the same night
+    expect(earned([mk(at(12, 5, 14)), mk(at(12, 5, 21))])).not.toContain('twoadays')
+  })
+  it('Round Robin: all four types in one week, not across two', () => {
+    const types = ['beer', 'wine', 'cocktail', 'shot']
+    expect(earned(types.map((t, i) => mk(at(12, 1 + i, 20), t)))).toContain('roundrobin') // Tue–Fri, one week
+    expect(earned(types.map((t, i) => mk(at(12, 5 + i, 20), t)))).not.toContain('roundrobin') // Sat–Tue spans two weeks
+  })
+  it('Tasting Flight: 5 different notes in a night', () => {
+    const notes = ['ipa', 'IPA ', 'lager', 'stout', 'pilsner', 'sour']
+    expect(earned(notes.slice(0, 5).map((n, i) => ({ ...mk(at(12, 5, 18 + i)), description: n })))).not.toContain('tasting') // ipa twice
+    expect(earned(notes.map((n, i) => ({ ...mk(at(12, 5, 17 + i)), description: n })))).toContain('tasting')
+  })
+  it('Back-to-Back: two weeks in a row over the limit', () => {
+    const week = mon => times(15, i => mk(at(11, mon + (i % 5), 18 + Math.floor(i / 5))))
+    expect(earned([...week(2), ...week(9)])).toContain('backtoback')      // Nov 2 and Nov 9 weeks
+    expect(earned([...week(2), ...week(16)])).not.toContain('backtoback') // a week off in between
+    const b = badge([...week(2), ...week(9)], 'backtoback')
+    expect(b.earned).toEqual(new Date(2026, 10, 13)) // 3 a night, so the 15th drink lands Friday Nov 13
+  })
+})
+
+describe('third batch: patterns, volume, notes, travel', () => {
+  const note = (d, text) => ({ ...d, description: text })
+  const nightsFrom = (m, day, counts) => counts.flatMap((n, i) => times(n, j => mk(at(m, day + i, 18 + j))))
+  it('Lunch Break: noon–1pm on a weekday only', () => {
+    expect(earned([mk(at(12, 1, 12, 30))])).toContain('lunch')          // Tuesday
+    expect(earned([mk(at(12, 5, 12, 30))])).not.toContain('lunch')      // Saturday
+    expect(earned([mk(at(12, 1, 13, 5))])).not.toContain('lunch')
+  })
+  it('Palindrome, Fibonacci, Rinse & Repeat, Metronome', () => {
+    expect(earned(nightsFrom(11, 2, [2, 4, 6, 4, 2]))).toContain('palindrome')
+    expect(earned(nightsFrom(11, 2, [3, 3, 3, 3, 3]))).not.toContain('palindrome') // flat doesn't count
+    expect(earned(nightsFrom(11, 2, [3, 3, 3, 3, 3]))).toContain('rinse')
+    expect(earned(nightsFrom(11, 2, [2, 2, 2]))).not.toContain('rinse')            // needs 3+
+    expect(earned(nightsFrom(11, 2, [1, 1, 2, 3, 5]))).toContain('fibonacci')
+    expect(earned(nightsFrom(11, 2, [1, 1, 1, 1, 1, 1, 1]))).toContain('metronome')
+    expect(earned(nightsFrom(11, 2, [1, 1, 1, 1, 1, 1, 2]))).not.toContain('metronome')
+    expect(badge(nightsFrom(11, 2, [1, 1, 1, 1]), 'metronome').progress).toMatchObject({ value: 4, goal: 7 })
+  })
+  it('a gap breaks a pattern, and tonight does not count yet', () => {
+    const gap = [...nightsFrom(11, 2, [2, 4, 6]), ...nightsFrom(11, 6, [4, 2])] // Nov 5 skipped
+    expect(earned(gap)).not.toContain('palindrome')
+    expect(earned(nightsFrom(12, 21, [3, 3, 3]))).not.toContain('rinse') // Dec 23 is tonight
+  })
+  it('volume: Two-Liter, Daily Value, Bottle Service, Taking the Fifth, Tapped the Keg', () => {
+    expect(earned(times(6, i => mk(at(12, 5, 18 + i))))).toContain('twoliter')       // 72 oz
+    expect(earned(times(5, i => mk(at(12, 5, 18 + i))))).not.toContain('twoliter')   // 60 oz
+    expect(earned(times(10, i => mk(at(12, 5, 14 + i), 'cocktail')))).toContain('dailyvalue')   // 2,000
+    expect(earned(times(13, i => mk(at(12, 5, 10 + i))))).not.toContain('dailyvalue')           // 1,950
+    expect(earned(times(5, i => mk(at(12, 5, 18 + i), 'wine')))).toContain('bottle')
+    expect(earned(times(17, i => mk(at(11, 2 + (i % 5), 17 + Math.floor(i / 5)), i % 2 ? 'shot' : 'cocktail')))).toContain('fifth')
+    expect(earned(times(165, i => mk(at(1 + Math.floor(i / 25), 1 + (i % 25), 20))))).toContain('keg')
+    expect(earned(times(164, i => mk(at(1 + Math.floor(i / 25), 1 + (i % 25), 20))))).not.toContain('keg')
+  })
+  it('notes: Novelist, Indoor Voice, Splitting the G', () => {
+    expect(earned([note(mk(at(12, 5, 20)), 'x'.repeat(50))])).toContain('novelist')
+    expect(earned([note(mk(at(12, 5, 20)), 'x'.repeat(49))])).not.toContain('novelist')
+    expect(earned([note(mk(at(12, 5, 20)), 'BEST BAR EVER')])).toContain('indoor')
+    expect(earned([note(mk(at(12, 5, 20)), 'IPA')])).not.toContain('indoor')
+    expect(earned([note(mk(at(12, 5, 20)), 'Best bar EVER')])).not.toContain('indoor')
+    expect(earned([note(mk(at(12, 5, 20)), 'pint of GUINNESS')])).toContain('guinness')
+  })
+  it('Hair of the Dog: a morning drink after a 10+ night', () => {
+    const big = times(10, i => mk(at(12, 4, 17 + i * 0.5)))
+    expect(earned([...big, mk(at(12, 5, 10))])).toContain('hairdog')
+    expect(earned([...big.slice(1), mk(at(12, 5, 10))])).not.toContain('hairdog') // only 9
+    expect(earned([...big, mk(at(12, 5, 13))])).not.toContain('hairdog')          // after noon
+  })
+  it('Detox: a dry week right after a 30+ week', () => {
+    const heavy = times(30, i => mk(at(11, 2 + (i % 6), 15 + Math.floor(i / 6))))  // week of Nov 2
+    expect(earned(heavy)).toContain('detox')                                        // Nov 9–15 dry
+    expect(earned([...heavy, mk(at(11, 12, 20))])).not.toContain('detox')
+  })
+  it('Jet Lag: two zones 2+ hours apart in a week, but not daylight saving', () => {
+    const z = (d, tz) => ({ ...d, tzOffset: tz })
+    expect(earned([z(mk(at(12, 1, 20)), 300), z(mk(new Date('2026-12-03T15:00:00Z')), -330)])).toContain('jetlag')
+    expect(earned([z(mk(at(12, 1, 20)), 300), z(mk(at(12, 2, 20)), 240)])).not.toContain('jetlag')
   })
 })

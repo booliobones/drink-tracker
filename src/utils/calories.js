@@ -7,6 +7,9 @@ export const CALORIES_BY_TYPE = {
   shot: 100,
 }
 
+// Standard pours, in fluid ounces.
+export const OUNCES_BY_TYPE = { beer: 12, wine: 5, cocktail: 6, shot: 1.5 }
+
 export function totalCalories(drinks) {
   return drinks.reduce((sum, d) => sum + (CALORIES_BY_TYPE[d.type] || 0), 0)
 }

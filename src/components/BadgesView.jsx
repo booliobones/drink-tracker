@@ -103,8 +103,10 @@ function BadgeCard({ b, onClose }) {
 
 // Badges as a uniform grid: earned first (newest first) in color, locked greyed out, secret ones as ❓.
 // Tap any tile for its details.
-function BadgeSection({ label, list }) {
+// Collapsed to `rows` rows of 3 until "Show all" is tapped (earned first, then locked by difficulty).
+function BadgeSection({ label, list, rows }) {
   const [open, setOpen] = useState(null)
+  const [expanded, setExpanded] = useState(false)
   const earned = list.filter(b => b.earned).sort((a, b) => b.earned - a.earned)
   const tiles = [...earned, ...list.filter(b => !b.earned)]
   const picked = tiles.find(b => b.id === open)
@@ -112,7 +114,7 @@ function BadgeSection({ label, list }) {
     <>
       <div style={sectionLabel}>{label} · {earned.length} of {list.length}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
-        {tiles.map(b => {
+        {(rows && !expanded ? tiles.slice(0, rows * 3) : tiles).map(b => {
           const hidden = b.secret && !b.earned
           const active = open === b.id
           return (
@@ -122,7 +124,7 @@ function BadgeSection({ label, list }) {
               background: active ? 'var(--bg3)' : 'transparent',
               border: `1px solid ${active ? 'var(--text2)' : b.earned ? 'var(--gold)' : 'var(--border)'}`,
             }}>
-              <span style={{ fontSize: 26, lineHeight: 1, filter: b.earned ? 'none' : 'grayscale(1)', opacity: b.earned ? 1 : 0.4 }}>
+              <span style={{ fontSize: 26, lineHeight: 1, whiteSpace: 'nowrap', filter: b.earned ? 'none' : 'grayscale(1)', opacity: b.earned ? 1 : 0.4 }}>
                 {hidden ? '❓' : b.emoji}
               </span>
               <span style={{
@@ -133,6 +135,11 @@ function BadgeSection({ label, list }) {
           )
         })}
       </div>
+      {rows && tiles.length > rows * 3 && (
+        <button onClick={() => setExpanded(e => !e)} style={{ width: '100%', background: 'none', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', color: 'var(--text2)', fontSize: 12, padding: '8px 0', cursor: 'pointer', fontFamily: 'var(--font-body)' }}>
+          {expanded ? 'Show less ▴' : `Show all ${tiles.length} ▾`}
+        </button>
+      )}
       {picked && <BadgeCard b={picked} onClose={() => setOpen(null)} />}
     </>
   )
@@ -159,7 +166,7 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
       {current.tracks.map(t => <Track key={t.id} t={t} onOpen={() => setOpenTrack(t.id)} />)}
       {openTrack && <TrackCard t={current.tracks.find(t => t.id === openTrack)} onClose={() => setOpenTrack(null)} />}
 
-      <BadgeSection label="One-time" list={oneTime} />
+      <BadgeSection label="One-time" list={oneTime} rows={3} />
       <BadgeSection label="Secret" list={secret} />
 
       <button onClick={() => setShowShelf(s => !s)} style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 12, cursor: 'pointer', padding: '10px 0 0' }}>
