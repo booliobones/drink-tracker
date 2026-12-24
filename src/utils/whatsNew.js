@@ -5,6 +5,7 @@ export const WHATS_NEW = [
     id: '2026-12-24', date: 'Dec 24', items: [
       '🏅 50+ new badges, easiest first. Tap one to see how to get it.',
       '🗂️ One-time badges fold to 3 rows. Tap Show all for the rest.',
+      '🎯 Almost there shows what you can finish tonight or this week. Green = earned, yellow = in progress.',
     ],
   },
   {

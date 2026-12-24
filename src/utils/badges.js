@@ -472,7 +472,57 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     ...(limit > 0 && { heathen: [limit + 1, 'drinks in a night'], speedrun: [limit + 1, 'drinks Monday to Thursday'], backtoback: [2, 'weeks in a row over your limit'] }),
   }
   best.dryrun = bestDry
-  const progressOf = id => goals[id] && { value: Math.min(best[id] || 0, goals[id][0]), goal: goals[id][0], unit: goals[id][1] }
+
+  // Live progress: what you could still finish right now (tonight, this week, a streak still going,
+  // or a year total). Only for the current year. Badges missing here have nothing live to show.
+  const live = {}
+  if (isCurrent) {
+    const tn = night.get(key(today)) || {}, tw = week.get(key(monday(today))) || {}
+    const lastWeek = week.get(key(addDays(monday(today), -7)))
+    const clockToday = format(now, 'yyyy-MM-dd'), dow = today.getDay(), nowHour = now.getHours()
+    const lastNight = nightList[nightList.length - 1]
+    // Nights drunk so far in this weekend's run (e.g. Fri, Sat, Sun). 0 if a past night was skipped,
+    // since the run can't happen anymore; tonight can still be empty.
+    const weekendSoFar = days => {
+      const i = days.indexOf(dow)
+      if (i < 0) return 0
+      let n = 0
+      for (let j = 0; j <= i; j++) {
+        if (nights.has(key(addDays(today, j - i)))) n++
+        else if (j < i) return 0
+      }
+      return n
+    }
+    Object.assign(live, {
+      rainbow: tn.types?.size, nines: tn.beer, psycho: tn.shot, mixologist: tn.cocktail, double: tn.n, heathen: tn.n,
+      sixpack: tn.beer, winedown: tn.wine, doubletap: tn.shot, cocktailhour: tn.cocktail, tasting: tn.notes?.size,
+      twoliter: tn.oz && Math.round(tn.oz), dailyvalue: tn.cal, bottle: tn.wine,
+      schoolnight: dow <= 4 ? tn.n : 0, mondays: dow === 1 ? tn.n : 0,
+      // Clock windows count only while the window is still open on the phone's clock.
+      early: nowHour >= 6 && nowHour < 12 ? morning.get(key(today)) : 0,
+      happyhour: nowHour < 19 ? happy.get(clockToday) : 0,
+      daydrinker: nowHour < 17 ? afternoon.get(clockToday) : 0,
+      brunch: nowHour < 14 ? brunch.get(clockToday) : 0,
+      frat: tw.beer, winemom: tw.wine, hattrick: tw.bigNights, roundrobin: tw.types?.size, fifth: tw.liquor,
+      rack: tw.n, hands40: tw.n, saratoga: tw.n, ruth: tw.n, bonds: tw.n,
+      speedrun: dow >= 1 && dow <= 4 ? tw.monThu : 0,
+      backtoback: lastWeek?.over ? 1 : 0,
+      diary: noted, keg: yearBeers, habit: habitRun,
+      // Streaks count only while they're still going.
+      dryrun: lastNight && lastNight.date < today ? differenceInCalendarDays(lastCompleteDay, lastNight.date) : 0,
+      // Broken if tonight already has 2+ drinks.
+      metronome: done.length && differenceInCalendarDays(lastCompleteDay, done[done.length - 1].date) === 0 && !(tn.n >= 2) ? single : 0,
+      crescendo: lastNight && differenceInCalendarDays(today, lastNight.date) <= 1 ? Math.min(climb, 4) : 0,
+      scaries: sundays.length && differenceInCalendarDays(today, sundays[sundays.length - 1].date) <= 7 ? sundayRun : 0,
+      fullweekend: weekendSoFar([5, 6, 0]), longweekend: weekendSoFar([4, 5, 6, 0]),
+    })
+    const tens = ['beer', 'wine', 'cocktail', 'shot'].filter(t => tw[t] >= 10).length
+    live.dd2 = live.dd3 = live.dd4 = tens
+  }
+  const progressOf = id => goals[id] && {
+    value: Math.min(best[id] || 0, goals[id][0]), goal: goals[id][0], unit: goals[id][1],
+    now: Math.min(live[id] || 0, goals[id][0]),
+  }
 
   return {
     year,
@@ -483,6 +533,20 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     badges: BADGES.map(b => ({ ...b, earned: earned[b.id] || null, unknown: b.needsAccount && !kingWeeks, progress: b.secret ? null : progressOf(b.id) || null })),
   }
 }
+
+// Live progress, 0 to 1: tonight, this week, a streak still going, or a year total.
+export const nowOf = b => (!b.earned && !b.secret && b.progress?.goal ? b.progress.now / b.progress.goal : 0)
+// Badges that measure the same thing (30 / 40 / 50 drinks in a week) only count their next rung.
+const nextRung = (b, list) => !list.some(o => o !== b && !o.earned && o.progress?.unit === b.progress?.unit && o.progress.goal < b.progress.goal)
+export const IN_PROGRESS_AT = 0.5 // yellow tiles: live and at least halfway
+export const ALMOST_AT = 0.25    // the Almost there row: live and at least a quarter done
+// Always live (year totals, the current same-drink run), so they only count near the finish line.
+const SLOW = new Set(['diary', 'keg', 'habit'])
+export const SLOW_AT = 0.8
+const live = (b, list, at) => nowOf(b) >= (SLOW.has(b.id) ? Math.max(at, SLOW_AT) : at) && nowOf(b) < 1 && nextRung(b, list)
+export const isInProgress = (b, list) => live(b, list, IN_PROGRESS_AT)
+// The Almost there row: the 3 badges closest to done by live progress, ties going to the easier one.
+export const almostThere = list => list.filter(b => live(b, list, ALMOST_AT)).sort((a, b) => nowOf(b) - nowOf(a)).slice(0, 3)
 
 // Years before the current one that have any drinks, newest first.
 // 2026 was the preseason: badges worked, but the friend group only joined in December, so it never

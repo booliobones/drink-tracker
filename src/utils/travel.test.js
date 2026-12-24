@@ -71,3 +71,13 @@ describe(`badges don't change when you travel (phone in ${Intl.DateTimeFormat().
     expect(trip.map(day)).toEqual(['Tue Dec 22 2026', 'Wed Dec 23 2026', 'Fri Dec 25 2026', 'Sat Dec 26 2026'])
   })
 })
+
+describe('Almost there while traveling', () => {
+  it('a phone in India sees tonight in India time', () => {
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone !== 'Asia/Kolkata') return
+    // 11pm–1am India time on Dec 26 (17:30–19:30 UTC), checked at 2am India time.
+    const shots = ['2026-12-26T17:30:00Z', '2026-12-26T18:30:00Z', '2026-12-26T19:30:00Z'].map(t => drink(t, IST, 'shot'))
+    const b = badgesForYear(shots, 2026, { limit: 14, now: new Date('2026-12-26T20:30:00Z') }).badges.find(x => x.id === 'psycho')
+    expect(b.progress.now).toBe(3)
+  })
+})

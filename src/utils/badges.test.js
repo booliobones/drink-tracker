@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { badgesForYear, pastYears } from './badges'
+import { badgesForYear, pastYears, almostThere, isInProgress } from './badges'
 
 let id = 0
 const mk = (at, type = 'beer') => ({ id: ++id, timestamp: new Date(at).toISOString(), type, description: '' })
@@ -80,7 +80,7 @@ describe('secret badges', () => {
 describe('progress on locked badges', () => {
   it('shows the best so far against the goal', () => {
     const wines = times(7, i => mk(at(11, 2 + (i % 5), 20), 'wine'))
-    expect(badge(wines, 'winemom').progress).toEqual({ value: 7, goal: 10, unit: 'wines in a week' })
+    expect(badge(wines, 'winemom').progress).toMatchObject({ value: 7, goal: 10, unit: 'wines in a week' })
     expect(badge(wines, 'heathen').progress.goal).toBe(15)
   })
   it('never shows progress for secret badges', () => {
@@ -125,7 +125,7 @@ describe('big-week ladder, Speedrun and Passport Stamp', () => {
     expect(earned(week(55))).toEqual(expect.arrayContaining(['rack', 'hands40', 'saratoga']))
     expect(earned(week(55))).not.toContain('ruth')
     expect(earned(week(70))).toEqual(expect.arrayContaining(['ruth', 'bonds']))
-    expect(badge(week(55), 'ruth').progress).toEqual({ value: 55, goal: 60, unit: 'drinks in a week' })
+    expect(badge(week(55), 'ruth').progress).toMatchObject({ value: 55, goal: 60, unit: 'drinks in a week' })
   })
   it('does not add up drinks across two weeks', () => {
     const twoWeeks = [...times(20, i => mk(at(11, 6 + (i % 3), 18 + Math.floor(i / 3)))), ...times(20, i => mk(at(11, 9 + (i % 3), 18 + Math.floor(i / 3))))]
@@ -157,7 +157,7 @@ describe('Crescendo', () => {
     expect(earned(nights([2, 3, 5, 8]))).toContain('crescendo')
     expect(earned(nights([1, 2, 3]))).not.toContain('crescendo')
     expect(earned(nights([2, 3, 3, 5]))).not.toContain('crescendo') // a tie breaks it
-    expect(badge(nights([1, 2, 3]), 'crescendo').progress).toEqual({ value: 3, goal: 4, unit: 'rising nights in a row' })
+    expect(badge(nights([1, 2, 3]), 'crescendo').progress).toMatchObject({ value: 3, goal: 4, unit: 'rising nights in a row' })
   })
   it('a skipped night breaks the run', () => {
     const gap = [...nights([1, 2]), ...times(3, i => mk(at(11, 5, 18, i * 5))), ...times(4, i => mk(at(11, 6, 18, i * 5)))] // Nov 2, 3, (4 off), 5, 6
@@ -336,5 +336,164 @@ describe("New Year's week counts in full", () => {
   it('the Hair of the Dog morning after a big Dec 31 night counts in the new year', () => {
     const nye = times(10, i => mk(new Date(2026, 11, 31, 15 + i * 0.5)))
     expect(earned([...nye, mk(new Date(2027, 0, 1, 10))], y27)).toContain('hairdog')
+  })
+})
+
+describe('live progress for Almost there', () => {
+  // NOW is Wednesday Dec 23, 3pm. This week started Monday Dec 21.
+  const now = (drinks, id, opts) => badge(drinks, id, opts).progress.now
+  it('week badges use this week only; best stays the year high', () => {
+    const lastWeek = times(27, i => mk(at(12, 14 + (i % 5), 17 + Math.floor(i / 5))))
+    const thisWeek = times(20, i => mk(at(12, 21 + (i % 3), 15 + Math.floor(i / 3))))
+    const b = badge([...lastWeek, ...thisWeek], 'rack')
+    expect(b.progress.value).toBe(27)
+    expect(b.progress.now).toBe(20)
+    expect(now(lastWeek, 'rack')).toBe(0)
+  })
+  it('night badges use tonight only', () => {
+    expect(now(times(3, i => mk(at(12, 23, 12 + i), 'shot')), 'psycho')).toBe(3)
+    expect(now(times(3, i => mk(at(12, 22, 20 + i), 'shot')), 'psycho')).toBe(0) // last night
+  })
+  it('streaks count only while still running', () => {
+    expect(now([19, 20, 21, 22].map(d => mk(at(12, d, 20))), 'metronome')).toBe(4)
+    expect(now([18, 19, 20].map(d => mk(at(12, d, 20))), 'metronome')).toBe(0) // ended Dec 20
+    expect(now([mk(at(12, 19, 20))], 'dryrun')).toBe(3)                           // dry Dec 20, 21, 22
+  })
+  it('Full Weekend is live only while the run is unbroken', () => {
+    const sat = { now: new Date(2026, 11, 26, 15) }
+    expect(now([mk(at(12, 25, 20))], 'fullweekend', sat)).toBe(1)                     // Fri done, Sat ahead
+    expect(now([mk(at(12, 25, 20)), mk(at(12, 26, 13))], 'fullweekend', sat)).toBe(2)
+    expect(now([mk(at(12, 26, 13))], 'fullweekend', sat)).toBe(0)                     // skipped Friday
+    expect(now([mk(at(12, 22, 20))], 'fullweekend')).toBe(0)                          // a Wednesday
+  })
+  it('year totals are always live, and past years have no live progress', () => {
+    const noted = times(4, i => ({ ...mk(at(3, 1 + i, 20)), description: 'ipa' }))
+    expect(now(noted, 'diary')).toBe(4)
+    const y25 = { year: 2025, now: NOW }
+    expect(badge([mk(new Date(2025, 5, 1, 20), 'shot')], 'psycho', y25).progress.now).toBe(0)
+  })
+})
+
+describe('Almost there row: outliers', () => {
+  // NOW is Wednesday Dec 23, 3pm. This week started Monday Dec 21.
+  const oneTime = (drinks, opts) => run(drinks, opts).badges.filter(b => !b.secret)
+  const row = (drinks, opts) => almostThere(oneTime(drinks, opts)).map(b => `${b.id} ${b.progress.now}/${b.progress.goal}`)
+  const ids = (drinks, opts) => almostThere(oneTime(drinks, opts)).map(b => b.id)
+  const nowOf = (drinks, bid, opts) => badge(drinks, bid, opts).progress.now
+
+  it('no drinks this year: the row is empty (and hides)', () => {
+    expect(row([])).toEqual([])
+    expect(row([mk(new Date(2025, 5, 1, 20))])).toEqual([])
+  })
+  it('never more than 3, never a secret, never an earned badge, never past 100%', () => {
+    const busy = [...times(25, i => mk(at(12, 21 + (i % 3), 14 + Math.floor(i / 3)), ['beer', 'wine', 'shot', 'cocktail'][i % 4]))]
+    const list = almostThere(oneTime(busy))
+    expect(list.length).toBe(3)
+    for (const b of list) {
+      expect(b.secret).toBeFalsy()
+      expect(b.earned).toBeNull()
+      expect(b.progress.now).toBeLessThan(b.progress.goal)
+      expect(b.progress.now).toBeGreaterThan(0)
+    }
+  })
+  it('sorted by percent; ties go to the easier badge (list order)', () => {
+    const list = almostThere(oneTime([mk(at(12, 23, 14))]))
+    const pcts = list.map(b => b.progress.now / b.progress.goal)
+    expect([...pcts].sort((a, b) => b - a)).toEqual(pcts)
+    const order = run([]).badges.map(b => b.id)
+    const tied = list.filter(b => b.progress.now / b.progress.goal === pcts[0]).map(b => order.indexOf(b.id))
+    expect([...tied].sort((a, b) => a - b)).toEqual(tied)
+  })
+  it('ladders show only the next rung, then move up once it is earned', () => {
+    const week = n => times(n, i => mk(at(12, 21 + (i % 3), 10 + Math.floor(i / 3))))
+    expect(ids(week(27))).toContain('rack')
+    expect(ids(week(27))).not.toContain('hands40')
+    expect(ids(week(35))).toContain('hands40')   // Rack earned at 30
+    expect(ids(week(35))).not.toContain('saratoga')
+    expect(row(week(35)).find(r => r.startsWith('hands40'))).toBe('hands40 35/40')
+  })
+  it('limit badges need a limit; with one, Speedrun is live Mon–Thu', () => {
+    const mid = times(12, i => mk(at(12, 21 + (i % 3), 12 + Math.floor(i / 3))))
+    for (const id of ['heathen', 'speedrun', 'backtoback']) expect(ids(mid, { limit: 0 })).not.toContain(id)
+    expect(nowOf(mid, 'speedrun')).toBe(12)                                        // 12 / 15
+    expect(nowOf(mid, 'speedrun', { now: new Date(2026, 11, 26, 15) })).toBe(0)     // Saturday: too late
+  })
+  it('two badges counting drinks in a night: the smaller goal goes first', () => {
+    const tonight = times(4, i => mk(at(12, 23, 11 + i)))
+    expect(ids(tonight, { limit: 14 }).includes('heathen')).toBe(false)   // Double Digits (10) comes before Heathen (15)
+    const low = oneTime(tonight, { limit: 3 })                             // limit 3: Heathen (4) already earned
+    expect(low.find(b => b.id === 'heathen').earned).toBeTruthy()
+  })
+  it('clock windows drop out once they close', () => {
+    const hh = [mk(at(12, 23, 16, 30))]
+    expect(nowOf(hh, 'happyhour', { now: at(12, 23, 17) })).toBe(1)
+    expect(nowOf(hh, 'happyhour', { now: at(12, 23, 20) })).toBe(0)
+    const lunch = [mk(at(12, 23, 13))]
+    expect(nowOf(lunch, 'daydrinker', { now: at(12, 23, 15) })).toBe(1)
+    expect(nowOf(lunch, 'daydrinker', { now: at(12, 23, 18) })).toBe(0)
+    const sat = [mk(at(12, 26, 11))]
+    expect(nowOf(sat, 'brunch', { now: at(12, 26, 12) })).toBe(1)
+    expect(nowOf(sat, 'brunch', { now: at(12, 26, 15) })).toBe(0)
+    const am = [mk(at(12, 23, 9))]
+    expect(nowOf(am, 'early', { now: at(12, 23, 10) })).toBe(1)
+    expect(nowOf(am, 'early', { now: at(12, 23, 13) })).toBe(0)
+  })
+  it('the 6am cutoff: at 3am last night is still tonight; at 7am it resets', () => {
+    const wed = times(4, i => mk(at(12, 23, 20 + i), 'shot'))
+    expect(nowOf(wed, 'psycho', { now: at(12, 24, 3) })).toBe(4)
+    expect(nowOf(wed, 'psycho', { now: at(12, 24, 7) })).toBe(0)
+  })
+  it('weeks reset Monday at 6am, not midnight', () => {
+    const lastWeek = times(20, i => mk(at(12, 25 + (i % 3), 14 + Math.floor(i / 3))))  // Fri–Sun Dec 25–27
+    const opts = n => ({ now: n, limit: 14 })
+    expect(nowOf(lastWeek, 'rack', opts(at(12, 28, 3)))).toBe(20)   // Monday 3am: still Sunday night
+    expect(nowOf(lastWeek, 'rack', opts(at(12, 28, 7)))).toBe(0)
+  })
+  it("New Year's week: live week progress on Jan 2 includes the December days", () => {
+    const dec = times(10, i => mk(new Date(2026, 11, 29 + (i % 3), 18 + Math.floor(i / 3))))
+    const jan = times(8, i => mk(new Date(2027, 0, 1 + (i % 2), 14 + Math.floor(i / 2))))
+    const opts = { year: 2027, now: new Date(2027, 0, 2, 22) }
+    expect(nowOf([...dec, ...jan], 'rack', opts)).toBe(18)
+  })
+  it('streaks: Metronome breaks with 2 tonight; Dry Run breaks with a drink today', () => {
+    const singles = [19, 20, 21, 22].map(d => mk(at(12, d, 20)))
+    expect(nowOf(singles, 'metronome')).toBe(4)
+    expect(nowOf([...singles, mk(at(12, 23, 13))], 'metronome')).toBe(4)               // 1 tonight: still on
+    expect(nowOf([...singles, mk(at(12, 23, 13)), mk(at(12, 23, 14))], 'metronome')).toBe(0)
+    expect(nowOf([mk(at(12, 19, 20))], 'dryrun')).toBe(3)
+    expect(nowOf([mk(at(12, 19, 20)), mk(at(12, 23, 13))], 'dryrun')).toBe(0)
+  })
+  it('yellow tiles: live and at least halfway, next rung only', () => {
+    const week = times(25, i => mk(at(12, 21 + (i % 3), 10 + Math.floor(i / 3))))       // 25 this week
+    const list = oneTime(week)
+    expect(isInProgress(list.find(b => b.id === 'rack'), list)).toBe(true)      // 25/30
+    expect(isInProgress(list.find(b => b.id === 'hands40'), list)).toBe(false)  // 25/40 is past halfway, but not the next rung
+    const old = oneTime(times(27, i => mk(at(12, 14 + (i % 5), 10 + Math.floor(i / 5)))))  // last week
+    expect(isInProgress(old.find(b => b.id === 'rack'), old)).toBe(false)       // best 27, live 0
+  })
+})
+
+describe('Almost there thresholds', () => {
+  const oneTime = (drinks, opts) => run(drinks, opts).badges.filter(b => !b.secret)
+  const ids = drinks => almostThere(oneTime(drinks)).map(b => b.id)
+  it('needs at least 25%: one beer shows 1/4 badges, never 1/10-style ones', () => {
+    const list = almostThere(oneTime([mk(at(12, 23, 14))]))
+    expect(list.length).toBeGreaterThan(0)
+    for (const b of list) expect(b.progress.now / b.progress.goal).toBeGreaterThanOrEqual(0.25)
+    expect(ids([mk(at(12, 23, 14))])).not.toContain('double') // 1/10
+  })
+  it('year totals only show at 80%+ (row and yellow tiles)', () => {
+    const beers = n => times(n, i => mk(at(1 + Math.floor(i / 28), 1 + (i % 28), 20))) // spread Jan–Jun, nothing live tonight
+    expect(ids(beers(120))).not.toContain('keg')   // 120/165 = 73%
+    expect(ids(beers(140))).toContain('keg')       // 140/165 = 85%
+    const l120 = oneTime(beers(120)), l140 = oneTime(beers(140))
+    expect(isInProgress(l120.find(b => b.id === 'keg'), l120)).toBe(false)
+    expect(isInProgress(l140.find(b => b.id === 'keg'), l140)).toBe(true)
+    const notes = n => times(n, i => ({ ...mk(at(3, 1 + i, 20)), description: 'ipa' }))
+    expect(ids(notes(7))).not.toContain('diary')   // 7/10
+    expect(ids(notes(8))).toContain('diary')       // 8/10
+  })
+  it('a regular badge at 60% still shows; it is not held to the 80% bar', () => {
+    expect(ids(times(3, i => mk(at(12, 23, 12 + i), 'shot')))).toContain('psycho') // 3/5
   })
 })
