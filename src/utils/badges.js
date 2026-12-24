@@ -187,11 +187,12 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   // Best so far this year toward each count-based badge, for the "7 / 10" progress on locked ones.
   const best = {}
   const bump = (id, v) => { if (v > (best[id] || 0)) best[id] = v }
-  yd.forEach((d, idx) => {
+  // Adds a drink to its night and its Mon–Sun week.
+  const tally = d => {
     const k = key(d.day), wk = key(monday(d.day))
     const nt = night.get(k) || { n: 0, beer: 0, wine: 0, cocktail: 0, shot: 0, types: new Set(), notes: new Set(), cal: 0, oz: 0 }
     nt.n++; nt[d.type] = (nt[d.type] || 0) + 1; nt.types.add(d.type); night.set(k, nt)
-    const w = week.get(wk) || { beer: 0, wine: 0, bigNights: 0, n: 0, monThu: 0, types: new Set(), over: null, liquor: 0, zones: new Set() }
+    const w = week.get(wk) || { beer: 0, wine: 0, bigNights: 0, n: 0, monThu: 0, types: new Set(), over: null, liquor: 0, zones: new Set(), firstCur: null }
     w[d.type] = (w[d.type] || 0) + 1
     w.n++
     w.types.add(d.type)
@@ -199,11 +200,20 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (Number.isFinite(d.tzOffset)) w.zones.add(drinkOffset(d))
     nt.cal += CALORIES_BY_TYPE[d.type] || 0
     nt.oz += OUNCES_BY_TYPE[d.type] || 0
-    yearBeers += d.type === 'beer' ? 1 : 0
     if (limit > 0 && w.n === limit + 1) w.over = d.day // the drink that pushed the week past the limit
     if (d.day.getDay() >= 1 && d.day.getDay() <= 4) w.monThu++ // Monday to Thursday nights
     if (nt.n === 5) w.bigNights++
     week.set(wk, w)
+    return { k, wk, nt, w }
+  }
+  // New Year's week counts in full: last year's drinks from the same Mon–Sun week go into the week
+  // totals first (they earn nothing themselves), so a week across New Year's isn't split in two.
+  all.filter(d => d.day < yearStart && d.day >= monday(yearStart)).sort((a, b) => a.ms - b.ms).forEach(tally)
+
+  yd.forEach((d, idx) => {
+    const { k, nt, w } = tally(d)
+    if (!w.firstCur) w.firstCur = d.day
+    yearBeers += d.type === 'beer' ? 1 : 0
 
     if (nt.types.size === 4) earn('rainbow', d.day)
     if (w.types.size === 4) earn('roundrobin', d.day)
@@ -389,11 +399,13 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
 
   // Back-to-Back: two weeks in a row past the limit, earned when the second one goes over.
   if (limit > 0) {
-    const overWeeks = [...week.entries()].filter(([, w]) => w.over).map(([wk, w]) => ({ mon: new Date(wk + 'T00:00'), over: w.over })).sort((a, b) => a.mon - b.mon)
+    const overWeeks = [...week.entries()].filter(([, w]) => w.over).map(([wk, w]) => ({ mon: new Date(wk + 'T00:00'), over: w.over, firstCur: w.firstCur })).sort((a, b) => a.mon - b.mon)
     let overRun = 0
     overWeeks.forEach((o, i) => {
       overRun = i && differenceInCalendarDays(o.mon, overWeeks[i - 1].mon) === 7 ? overRun + 1 : 1
-      if (overRun >= 2) earn('backtoback', o.over)
+      // A week that went over last year (New Year's week) earns this year from its first drink this year.
+      const when = o.over >= yearStart ? o.over : o.firstCur
+      if (overRun >= 2 && when) earn('backtoback', when)
       bump('backtoback', Math.min(overRun, 2))
     })
   }

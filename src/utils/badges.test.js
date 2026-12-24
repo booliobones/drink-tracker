@@ -309,3 +309,32 @@ describe('third batch: patterns, volume, notes, travel', () => {
     expect(earned([z(mk(at(12, 1, 20)), 300), z(mk(at(12, 2, 20)), 240)])).not.toContain('jetlag')
   })
 })
+
+describe("New Year's week counts in full", () => {
+  const LATER = new Date(2027, 0, 20, 12)
+  const y27 = { year: 2027, now: LATER }
+  // Week of Mon Dec 28 2026 – Sun Jan 3 2027: 12 drinks before New Year's, 18 after.
+  const before = times(12, i => mk(new Date(2026, 11, 28 + (i % 4), 18 + Math.floor(i / 4))))
+  const after = times(18, i => mk(new Date(2027, 0, 1 + (i % 3), 16 + Math.floor(i / 3))))
+  it("a 30-drink week across New Year's earns That's a Rack in the new season", () => {
+    expect(earned([...before, ...after], y27)).toContain('rack')
+    expect(badge([...before, ...after], 'rack', y27).earned.getFullYear()).toBe(2027)
+    expect(earned(after, y27)).not.toContain('rack') // only 18 without December
+  })
+  it('December drinks still count for the old season, and do not leak into night badges', () => {
+    expect(earned([...before, ...after], { year: 2026, now: LATER })).not.toContain('rack') // 2026 only saw 12
+    const decOnly = times(10, i => mk(new Date(2026, 11, 31, 14 + i * 0.5)))
+    expect(earned(decOnly, y27)).not.toContain('double') // a Dec 31 night is 2026's
+  })
+  it('Back-to-Back across New Year: a week over in December, then the next week over', () => {
+    const decOver = times(15, i => mk(new Date(2026, 11, 28 + (i % 3), 18 + Math.floor(i / 3))))
+    const jan1 = mk(new Date(2027, 0, 1, 20))
+    const nextWeek = times(15, i => mk(new Date(2027, 0, 4 + (i % 5), 18 + Math.floor(i / 5))))
+    expect(earned([...decOver, jan1, ...nextWeek], y27)).toContain('backtoback')
+    expect(earned([...decOver, ...nextWeek], y27)).toContain('backtoback') // the second week is all 2027
+  })
+  it('the Hair of the Dog morning after a big Dec 31 night counts in the new year', () => {
+    const nye = times(10, i => mk(new Date(2026, 11, 31, 15 + i * 0.5)))
+    expect(earned([...nye, mk(new Date(2027, 0, 1, 10))], y27)).toContain('hairdog')
+  })
+})
