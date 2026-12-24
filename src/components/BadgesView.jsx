@@ -54,7 +54,7 @@ function TrackCard({ t, onClose }) {
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 10 }}>
         {t.name} <span style={{ color: t.level ? 'var(--gold)' : 'var(--text3)' }}>· Lvl {t.level}</span>
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6 }}>{t.how} · {t.best ? 'Best' : 'Total'} {t.value.toLocaleString()}</div>
+      <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.how} · {t.best ? 'Best' : 'Total'} {t.value.toLocaleString()}</div>
       <div style={{ marginTop: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {t.levels.map(([n, caption], i) => {
           const reached = i < t.level

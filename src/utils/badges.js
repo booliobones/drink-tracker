@@ -6,27 +6,27 @@ import { CALORIES_BY_TYPE, OUNCES_BY_TYPE } from './calories'
 // year; past years are kept for the trophy shelf. "Night" means the effective day (6am cutoff).
 
 export const TRACKS = [
-  { id: 'alcoholic', emoji: '🍺', name: 'Alcoholic', how: 'Total drinks this year', unit: 'drinks', levels: [
+  { id: 'alcoholic', emoji: '🍺', name: 'Alcoholic', how: 'Drinks this year', unit: 'drinks', levels: [
     [100, "Good ol' fashioned fun"],
     [300, "Getting your money's worth"],
     [600, 'More than the average American adult has in a year'],
     [1000, "You're quite good at this"],
     [1500, 'Consider setting a limit in Settings'],
   ] },
-  { id: 'volume', emoji: '📅', name: 'Volume Shooter', how: 'Days with at least one drink this year', unit: 'drinking days', levels: [
+  { id: 'volume', emoji: '📅', name: 'Volume Shooter', how: 'Drinking days this year', unit: 'drinking days', levels: [
     [52, 'Once a week, restrained yet social'],
     [104, 'Twice a week, every week'],
     [183, 'Boy stop'],
     [250, "If you're reading this it's too late"],
   ] },
-  { id: 'dimaggio', emoji: '⚾', name: 'Joe DiMaggio', how: 'Your longest run of drinking days in a row', unit: 'days in a row', best: true, levels: [
+  { id: 'dimaggio', emoji: '⚾', name: 'Joe DiMaggio', how: 'Longest drinking streak', unit: 'days in a row', best: true, levels: [
     [4, 'Long weekend fun'],
     [7, 'In between jobs?'],
     [14, 'Please no'],
     [30, 'Call 212-647-1680 (NYC) or 1-800-662-4357 (national)'],
     [56, "Joltin' Joe would be proud. Concerned, but proud."],
   ] },
-  { id: 'camel', emoji: '🐫', name: 'Camel', how: 'Your longest run of dry days in a row', unit: 'dry days in a row', best: true, levels: [
+  { id: 'camel', emoji: '🐫', name: 'Camel', how: 'Longest dry streak', unit: 'dry days in a row', best: true, levels: [
     [7, 'Feels good right? The energy and zest for life'],
     [14, 'Clarity or boredom?'],
     [30, 'Dry January? Gonna keep it going?'],
@@ -38,7 +38,7 @@ export const TRACKS = [
     [100, 'Bold strategy'],
     [200, 'Your liver called. It wants to talk.'],
   ] },
-  { id: 'rules', emoji: '😇', name: 'Rule Follower', how: 'Finished weeks at or under your weekly limit', unit: 'weeks within your limit', levels: [
+  { id: 'rules', emoji: '😇', name: 'Rule Follower', how: 'Weeks within your limit', unit: 'weeks within your limit', levels: [
     [4, 'A promising start'],
     [12, 'Three months of restraint'],
     [26, 'Half a year of good behavior'],
