@@ -17,9 +17,10 @@ function Track({ t, onOpen }) {
       display: 'flex', flexDirection: 'column', gap: 5, padding: '9px 8px 8px', cursor: 'pointer', textAlign: 'left',
       background: 'transparent', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', fontFamily: 'var(--font-body)', minWidth: 0,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ fontSize: 18, lineHeight: 1 }}>{t.emoji}</span>
-        <span style={{ fontSize: 13, fontWeight: 700, color: t.level ? 'var(--gold)' : 'var(--text3)' }}>Lvl {t.level}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 16, lineHeight: 1 }}>{t.emoji}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: t.level ? 'var(--gold)' : 'var(--text3)', flex: 1 }}>Lvl {t.level}</span>
+        <span style={{ fontSize: 8, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>{t.best ? 'Best' : 'Total'}</span>
       </div>
       <div style={{ background: 'var(--bg3)', borderRadius: 99, height: 4, overflow: 'hidden' }}>
         <div style={{ width: `${pct}%`, height: '100%', background: 'var(--gold)', borderRadius: 99 }} />
@@ -53,7 +54,7 @@ function TrackCard({ t, onClose }) {
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 10 }}>
         {t.name} <span style={{ color: t.level ? 'var(--gold)' : 'var(--text3)' }}>· Lvl {t.level}</span>
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6 }}>{t.how} · {t.best ? 'best ' : ''}{t.value.toLocaleString()}</div>
+      <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6 }}>{t.how} · {t.best ? 'Best' : 'Total'} {t.value.toLocaleString()}</div>
       <div style={{ marginTop: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {t.levels.map(([n, caption], i) => {
           const reached = i < t.level

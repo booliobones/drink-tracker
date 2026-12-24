@@ -497,3 +497,23 @@ describe('Almost there thresholds', () => {
     expect(ids(times(3, i => mk(at(12, 23, 12 + i), 'shot')))).toContain('psycho') // 3/5
   })
 })
+
+describe('Hat Trick is only live while it can still happen this week', () => {
+  const big = (m, d) => times(5, i => mk(at(m, d, 17 + i)))
+  it('Saturday with none yet: 2 nights left, needs 3, so not live', () => {
+    expect(badge([mk(at(12, 26, 13))], 'hattrick', { now: at(12, 26, 15) }).progress.now).toBe(0)
+  })
+  it('Saturday with 1 big night already: Sat + Sun can still make 3', () => {
+    expect(badge([...big(12, 22)], 'hattrick', { now: at(12, 26, 15) }).progress.now).toBe(1)
+  })
+  it('Sunday with 1 big night: only tonight left, needs 2, so not live', () => {
+    expect(badge([...big(12, 22)], 'hattrick', { now: at(12, 27, 15) }).progress.now).toBe(0)
+  })
+  it('Sunday with 2, tonight not big yet: live', () => {
+    expect(badge([...big(12, 22), ...big(12, 23)], 'hattrick', { now: at(12, 27, 15) }).progress.now).toBe(2)
+  })
+  it('Sunday with 2 and tonight already a big night would be earned, so a finished 5+ tonight is not double counted', () => {
+    const r = badge([...big(12, 22), ...big(12, 26), ...times(5, i => mk(at(12, 27, 10 + i)))], 'hattrick', { now: at(12, 27, 16) })
+    expect(r.earned).toBeTruthy()
+  })
+})

@@ -493,6 +493,10 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       }
       return n
     }
+    // Hat Trick needs three 5+ nights this week: only live if enough nights are left (tonight counts
+    // unless it's already a 5+ night).
+    const nightsLeft = 7 - ((dow + 6) % 7)
+    const hatTrickLive = (tw.bigNights || 0) + nightsLeft - ((tn.n || 0) >= 5 ? 1 : 0) >= 3 ? tw.bigNights : 0
     Object.assign(live, {
       rainbow: tn.types?.size, nines: tn.beer, psycho: tn.shot, mixologist: tn.cocktail, double: tn.n, heathen: tn.n,
       sixpack: tn.beer, winedown: tn.wine, doubletap: tn.shot, cocktailhour: tn.cocktail, tasting: tn.notes?.size,
@@ -503,7 +507,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       happyhour: nowHour < 19 ? happy.get(clockToday) : 0,
       daydrinker: nowHour < 17 ? afternoon.get(clockToday) : 0,
       brunch: nowHour < 14 ? brunch.get(clockToday) : 0,
-      frat: tw.beer, winemom: tw.wine, hattrick: tw.bigNights, roundrobin: tw.types?.size, fifth: tw.liquor,
+      frat: tw.beer, winemom: tw.wine, hattrick: hatTrickLive, roundrobin: tw.types?.size, fifth: tw.liquor,
       rack: tw.n, hands40: tw.n, saratoga: tw.n, ruth: tw.n, bonds: tw.n,
       speedrun: dow >= 1 && dow <= 4 ? tw.monThu : 0,
       backtoback: lastWeek?.over ? 1 : 0,
