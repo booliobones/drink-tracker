@@ -7,6 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Default is js/css/html only; include the fonts so they work offline and never wait on the network.
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
       manifest: {
         name: 'Sip Tracker',
         short_name: 'SipTracker',

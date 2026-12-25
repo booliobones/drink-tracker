@@ -6,6 +6,7 @@ export const WHATS_NEW = [
       '😇 New badges for taking it easy: light weeks, early nights, dry weekends and more.',
       '🌱 Clean Living (dry days) replaces Shot Caller in Levels.',
       '🟡 A dot on Board means you earned something new.',
+      '⚡ Opens faster, with no white screen, even on weak signal.',
     ],
   },
   {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { badgesForYear } from './badges'
 import { effectiveDay } from './dayBoundary'
 
@@ -66,7 +66,13 @@ export function useHasNewBadges(drinks, limit) {
   useEffect(() => { // first load: start counting from now
     try { if (!read()) markSeen() } catch { /* storage unavailable: no dot, app carries on */ }
   }, [])
-  return useMemo(() => {
-    try { return newKeys(drinks, limit).length > 0 } catch { return false } // badges are a bonus; never break the app
-  }, [drinks, limit, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Checked just after the screen is drawn, not during it, so the badge math never delays opening the app.
+  const [hasNew, setHasNew] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { setHasNew(newKeys(drinks, limit).length > 0) } catch { setHasNew(false) } // badges are a bonus; never break the app
+    }, 0)
+    return () => clearTimeout(t)
+  }, [drinks, limit, tick])
+  return hasNew
 }
