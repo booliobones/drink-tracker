@@ -4,7 +4,7 @@ import { startOfWeek, format, subHours } from 'date-fns'
 import { effectiveDay } from '../utils/dayBoundary'
 import WeekFrequencyTable from './WeekFrequencyTable'
 import { newUnlocks } from '../utils/badges'
-import { markSeen } from '../utils/badgeSeen'
+import { markShown } from '../utils/badgeSeen'
 
 const DRINK_TYPES = [
   { id: 'beer', label: 'Beer', emoji: '🍺', color: '#d4a017' },
@@ -59,7 +59,7 @@ export default function LogScreen({ addDrink, drinks, settings, setSettings }) {
     try { found = newUnlocks(drinks, drink, { limit: settings.weeklyLimit }) } catch { /* badges are a bonus; never block logging */ }
     addDrink(drink)
     if (found.length) {
-      try { markSeen({ year: effectiveDay(drink).getFullYear(), keys: found.map(u => (u.level ? `${u.id}:${u.level}` : u.id)) }) } catch { /* ignore */ }
+      try { markShown(found.map(u => (u.level ? `${u.id}:${u.level}` : u.id))) } catch { /* ignore */ }
       setUnlocked(found)
       clearTimeout(unlockTimer.current)
       unlockTimer.current = setTimeout(() => setUnlocked([]), 6000)

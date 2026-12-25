@@ -2,47 +2,60 @@ import { useEffect, useMemo, useState } from 'react'
 import { badgesForYear } from './badges'
 import { effectiveDay } from './dayBoundary'
 
-// Which earned badges and levels this phone has already shown, so the Board can mark new ones.
-// Badges that unlock without a drink being logged (a light week ending, dry days adding up) never
-// pop the banner, so this is how people find out about them.
-const KEY = 'sip_badges_seen'
+// New-badge dot. Badges that unlock without a drink being logged (a light week ending, dry days
+// adding up) never pop the banner, so the Board marks them instead.
+//
+// "New" is decided by time, not by a saved list: a badge or level is new if, with the same drinks,
+// it wasn't earned yet at the moment you last opened Badges. So history that arrives later (signing
+// in, sync from another phone, an import) carries its own old dates and never shows as new.
+const KEY = 'sip_badges_seen' // { since: ms of the last look, shown: [keys the unlock banner already showed] }
 const EVENT = 'sip-badges-seen'
 
-// Everything earned this season: badge ids plus "track:level" for each level reached.
-// Board-only badges (King of the Hill, Jonny Cash) are left out: the phone can't always know them.
-export function earnedKeys(drinks, limit, now = new Date()) {
-  const year = effectiveDay(now).getFullYear()
-  const r = badgesForYear(drinks, year, { limit, now })
-  return {
-    year,
-    keys: [
-      ...r.badges.filter(b => b.earned && !b.needsAccount).map(b => b.id),
-      ...r.tracks.filter(t => t.level).map(t => `${t.id}:${t.level}`),
-    ],
-  }
+// Badge ids plus "track:level" for each level reached. Board-only badges (King of the Hill, Jonny
+// Cash) are left out: the phone can't always know them.
+function keysAt(drinks, limit, year, at) {
+  const t = at.getTime()
+  const r = badgesForYear(drinks.filter(d => new Date(d.timestamp).getTime() <= t), year, { limit, now: at })
+  return [
+    ...r.badges.filter(b => b.earned && !b.needsAccount).map(b => b.id),
+    ...r.tracks.filter(t => t.level).map(t => `${t.id}:${t.level}`),
+  ]
 }
 
 function read() {
-  try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null }
+  try {
+    const rec = JSON.parse(localStorage.getItem(KEY))
+    return rec && Number.isFinite(rec.since) ? rec : null // older format: start over
+  } catch { return null }
 }
-
-// Earned but not seen yet. Nothing is new before the first record exists (set on first load, so an
-// update never floods people with NEW tags); a new season starts with nothing seen.
-export function unseen({ year, keys }) {
-  const rec = read()
-  if (!rec) return []
-  const seen = new Set(rec.year === year ? rec.ids : [])
-  return keys.filter(k => !seen.has(k))
-}
-
-export function markSeen({ year, keys }) {
-  const rec = read()
-  const ids = rec && rec.year === year ? [...new Set([...rec.ids, ...keys])] : keys
-  localStorage.setItem(KEY, JSON.stringify({ year, ids }))
+function write(rec) {
+  localStorage.setItem(KEY, JSON.stringify(rec))
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENT))
 }
 
-// For the dots: true when something earned hasn't been seen. Re-checks whenever anything is marked.
+// Earned now but not as of the last look (and not already shown by the banner). Before the first
+// look is recorded, nothing is new. Last season's look counts as nothing, so a new season starts fresh.
+export function newKeys(drinks, limit, now = new Date()) {
+  const rec = read()
+  if (!rec) return []
+  const year = effectiveDay(now).getFullYear()
+  const before = new Set(keysAt(drinks, limit, year, new Date(rec.since)))
+  const shown = new Set(rec.shown || [])
+  return keysAt(drinks, limit, year, now).filter(k => !before.has(k) && !shown.has(k))
+}
+
+// Opening Badges: everything up to now counts as seen.
+export function markSeen(now = new Date()) {
+  write({ since: now.getTime(), shown: [] })
+}
+
+// The unlock banner showed these, so they don't need a dot too.
+export function markShown(keys) {
+  const rec = read() || { since: Date.now(), shown: [] }
+  write({ ...rec, shown: [...new Set([...(rec.shown || []), ...keys])] })
+}
+
+// For the dots: true when something new hasn't been seen. Re-checks whenever anything is marked.
 export function useHasNewBadges(drinks, limit) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -50,9 +63,8 @@ export function useHasNewBadges(drinks, limit) {
     window.addEventListener(EVENT, bump)
     return () => window.removeEventListener(EVENT, bump)
   }, [])
-  const earned = useMemo(() => {
-    try { return earnedKeys(drinks, limit) } catch { return null } // badges are a bonus; never break the app
-  }, [drinks, limit])
-  useEffect(() => { if (earned && !read()) markSeen(earned) }, [earned])
-  return useMemo(() => !!earned && unseen(earned).length > 0, [earned, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!read()) markSeen() }, []) // first load: start counting from now
+  return useMemo(() => {
+    try { return newKeys(drinks, limit).length > 0 } catch { return false } // badges are a bonus; never break the app
+  }, [drinks, limit, tick]) // eslint-disable-line react-hooks/exhaustive-deps
 }

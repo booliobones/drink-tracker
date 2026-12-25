@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
 import { badgesForYear, pastYears, FIRST_SEASON, almostThere, isInProgress, nowOf } from '../utils/badges'
 import { effectiveDay } from '../utils/dayBoundary'
-import { earnedKeys, unseen, markSeen } from '../utils/badgeSeen'
+import { newKeys, markSeen } from '../utils/badgeSeen'
 
 const sectionLabel = { fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', margin: '14px 0 8px' }
 const row = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', marginBottom: 6, borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }
@@ -203,10 +203,10 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
   )
   // What's new this visit stays tagged until you leave; opening the tab clears the dots.
   const [fresh] = useState(() => {
-    try { return new Set(unseen(earnedKeys(drinks, limit))) } catch { return new Set() }
+    try { return new Set(newKeys(drinks, limit)) } catch { return new Set() }
   })
   useEffect(() => {
-    try { markSeen(earnedKeys(drinks, limit)) } catch { /* badges are a bonus */ }
+    try { markSeen() } catch { /* badges are a bonus */ }
   }, [drinks, limit])
   const oneTime = current.badges.filter(b => !b.secret)
   const secret = current.badges.filter(b => b.secret)

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { earnedKeys, unseen, markSeen } from './badgeSeen'
+import { newKeys, markSeen, markShown } from './badgeSeen'
 
 // A fake phone storage for these tests.
 const store = {}
@@ -8,40 +8,48 @@ globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setIte
 let id = 0
 const mk = (d, type = 'beer') => ({ id: ++id, timestamp: d.toISOString(), type, description: '' })
 const at = (m, d, h) => new Date(2026, m - 1, d, h)
+const at27 = (m, d, h) => new Date(2027, m - 1, d, h)
 
 describe('the new-badge dot', () => {
   beforeEach(() => { for (const k of Object.keys(store)) delete store[k] })
 
-  it('nothing is new before the first record (an update never floods people)', () => {
-    const e = earnedKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))
-    expect(e.keys).toContain('firstpour')
-    expect(unseen(e)).toEqual([])
+  it('nothing is new before the first look is recorded', () => {
+    expect(newKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))).toEqual([])
   })
-  it('a badge earned after the record shows as new, until marked seen', () => {
-    const now = at(12, 23, 12)
-    markSeen(earnedKeys([], 20, now))                                    // first load: nothing earned
-    const e = earnedKeys([mk(at(12, 5, 20))], 20, now)
-    expect(unseen(e)).toContain('firstpour')
-    markSeen(e)
-    expect(unseen(e)).toEqual([])
+  it('signing in later brings back history: none of it shows as new', () => {
+    markSeen(at(12, 23, 12))                              // first load on a phone with no drinks yet
+    const history = Array.from({ length: 120 }, (_, i) => mk(at(1 + Math.floor(i / 12), 1 + (i % 12), 20)))
+    expect(newKeys(history, 20, at(12, 23, 13))).toEqual([]) // sync arrives an hour later
+  })
+  it('a drink logged after the last look shows its badges as new, until you look again', () => {
+    markSeen(at(12, 23, 12))
+    const drinks = [mk(at(12, 23, 20))]
+    expect(newKeys(drinks, 20, at(12, 23, 21))).toContain('firstpour')
+    markSeen(at(12, 23, 21))
+    expect(newKeys(drinks, 20, at(12, 23, 22))).toEqual([])
   })
   it('a quiet unlock (a light week ending) shows as new with no drink logged', () => {
-    const drinks = [mk(at(12, 7, 20)), mk(at(12, 12, 20))]              // first ever: Mon Dec 7; that week has 2 drinks
-    markSeen(earnedKeys(drinks, 20, at(12, 12, 22)))                     // seen on Saturday night
-    expect(unseen(earnedKeys(drinks, 20, at(12, 14, 9)))).toEqual(expect.arrayContaining(['lightweight', 'halfmeasures']))
+    const drinks = [mk(at(12, 7, 20)), mk(at(12, 12, 20))]              // first ever: Mon Dec 7; that week has 2
+    markSeen(at(12, 12, 22))                                            // looked Saturday night
+    expect(newKeys(drinks, 20, at(12, 14, 9))).toEqual(expect.arrayContaining(['lightweight', 'halfmeasures']))
   })
-  it('level-ups count, keyed by level', () => {
-    const drinks = Array.from({ length: 100 }, (_, i) => mk(at(1 + Math.floor(i / 25), 1 + (i % 25), 20)))
-    markSeen(earnedKeys(drinks.slice(0, 99), 20, at(12, 23, 12)))
-    expect(unseen(earnedKeys(drinks, 20, at(12, 23, 12)))).toContain('alcoholic:1')
+  it('level-ups count too, including dry days adding up', () => {
+    const drinks = [mk(at(12, 1, 20))]
+    markSeen(at(12, 5, 12))                                             // Camel at 3 dry days
+    expect(newKeys(drinks, 20, at(12, 10, 12))).toContain('camel:1')    // 8 dry days: Lvl 1
   })
-  it('a new season starts with nothing seen', () => {
-    markSeen({ year: 2026, keys: ['firstpour'] })
-    expect(unseen({ year: 2027, keys: ['firstpour'] })).toEqual(['firstpour'])
+  it('what the unlock banner showed gets no dot', () => {
+    markSeen(at(12, 23, 12))
+    const drinks = [mk(at(12, 23, 20))]
+    markShown(['firstpour'])
+    expect(newKeys(drinks, 20, at(12, 23, 21))).not.toContain('firstpour')
   })
-  it('Board-only badges never trigger the dot', () => {
-    const e = earnedKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))
-    expect(e.keys).not.toContain('king')
-    expect(e.keys).not.toContain('jonny')
+  it('a new season: badges earned since Jan 1 are new even if last season was seen', () => {
+    markSeen(at(12, 30, 12))
+    expect(newKeys([mk(at27(1, 1, 20))], 20, at27(1, 2, 12))).toContain('firstpour')
+  })
+  it('the old saved format starts over instead of flooding', () => {
+    store.sip_badges_seen = JSON.stringify({ year: 2026, ids: [] })
+    expect(newKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))).toEqual([])
   })
 })
