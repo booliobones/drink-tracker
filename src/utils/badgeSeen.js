@@ -63,7 +63,9 @@ export function useHasNewBadges(drinks, limit) {
     window.addEventListener(EVENT, bump)
     return () => window.removeEventListener(EVENT, bump)
   }, [])
-  useEffect(() => { if (!read()) markSeen() }, []) // first load: start counting from now
+  useEffect(() => { // first load: start counting from now
+    try { if (!read()) markSeen() } catch { /* storage unavailable: no dot, app carries on */ }
+  }, [])
   return useMemo(() => {
     try { return newKeys(drinks, limit).length > 0 } catch { return false } // badges are a bonus; never break the app
   }, [drinks, limit, tick]) // eslint-disable-line react-hooks/exhaustive-deps

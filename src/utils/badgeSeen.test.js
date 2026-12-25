@@ -53,3 +53,12 @@ describe('the new-badge dot', () => {
     expect(newKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))).toEqual([])
   })
 })
+
+describe('when the phone refuses to save', () => {
+  it('the dot check just finds nothing new instead of throwing', () => {
+    const real = globalThis.localStorage
+    globalThis.localStorage = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+    expect(newKeys([mk(at(12, 5, 20))], 20, at(12, 23, 12))).toEqual([])
+    globalThis.localStorage = real
+  })
+})
