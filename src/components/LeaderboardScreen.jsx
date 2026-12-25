@@ -18,10 +18,8 @@ const errorText = { fontSize: 12, color: 'var(--red)', marginTop: 8 }
 const MEDALS = ['🥇', '🥈', '🥉']
 const TOP_N = 5
 const DEGEN_KEY = 'sip_degenerate'
-// Sober board only ranks people who opened the app or logged in the last 30 days, so dead accounts can't win with 0.
-const ACTIVE_DAYS = 30
 
-// Tap a player on the Week board: how their night is going. Counts only, never times or notes.
+// Tap a player on the Week board: how their day is going. Counts only, never times or notes.
 export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
   const mine = tonight?.filter(t => t.user_id === row.user_id) ?? []
   const total = mine.reduce((s, t) => s + t.n, 0)
@@ -31,11 +29,11 @@ export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>
         {row.display_name}{isMe && <span style={{ fontSize: 12, color: 'var(--text3)', fontFamily: 'var(--font-body)', fontWeight: 400 }}> (you)</span>}
       </div>
-      <div style={{ ...label, marginTop: 14, marginBottom: 8 }}>Tonight</div>
+      <div style={{ ...label, marginTop: 14, marginBottom: 8 }}>Today</div>
       {!tonight ? (
         <div style={muted}>{failed ? "Couldn't load tonight right now." : 'Loading…'}</div>
       ) : total === 0 ? (
-        <div style={{ fontSize: 15, color: 'var(--text2)' }}>Not out tonight.</div>
+        <div style={{ fontSize: 15, color: 'var(--text2)' }}>Dry so far today.</div>
       ) : (
         <>
           <div>
@@ -327,7 +325,9 @@ function Board({ userId, lastSynced, drinks, limit }) {
   const ranked = !rows ? null : lowerWins
     ? [...rows].sort((a, b) => (isActive(b) - isActive(a)) || (a.total - b.total) || a.display_name.localeCompare(b.display_name))
         .map((r, _, all) => ({ ...r, rank: isActive(r) ? 1 + all.filter(o => isActive(o) && o.total < r.total).length : null }))
-    : rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.total > r.total).length }))
+    : [...rows].sort((a, b) => (b.total - a.total) || a.display_name.localeCompare(b.display_name))
+        // On the trophy views a 0 isn't a placing: no rank, no medal.
+        .map(r => ({ ...r, rank: showWeeksWon && r.total === 0 ? null : 1 + rows.filter(o => o.total > r.total).length }))
   // Top 5 by default, but a tie at 5th place stays together. On the trophy views (weeks won, sober
   // weeks) anyone at 0 folds away too. Your own row always shows, even if you're further down.
   const fifth = ranked?.[TOP_N - 1]
@@ -370,19 +370,18 @@ function Board({ userId, lastSynced, drinks, limit }) {
         </div>
       ) : !isBadges && <div style={label}>{title}</div>}
       {period === 'year' && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+        <div style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 6 }}>
             {[['drinks', 'Total drinks'], ['weeks', degen ? 'Weeks won' : 'Sober weeks']].map(([m, text]) => (
               <button key={m} onClick={() => { setMetric(m); setExpanded(false) }} style={pill(metric === m)}>{text}</button>
             ))}
           </div>
-          {showWeeksWon && <span style={{ fontSize: 11, color: 'var(--text3)' }}>{degen ? `of ${completedWeeks} · ties all win` : `of ${completedWeeks} · weeks with 0 drinks`}</span>}
+          {showWeeksWon && <div style={{ ...muted, fontSize: 11, marginTop: 8 }}>{degen ? `Most drinks in a week · ${completedWeeks} weeks so far · ties all win` : `Weeks with 0 drinks · ${completedWeeks} weeks so far`}</div>}
         </div>
       )}
       {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
       {isBadges && <BadgesView drinks={drinks} limit={limit} kingWeeks={kingWeeks} />}
       {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>{degen ? "👑 last week's champ · 🔥 days in a row" : "🌿 days dry"}</div>}
-      {lowerWins && <div style={{ ...muted, fontSize: 11, marginTop: -4, marginBottom: 8 }}>Fewest drinks wins · only ranks people active in the last {ACTIVE_DAYS} days</div>}
       {!isHof && !isBadges && error && <div style={errorText}>{error}</div>}
       {!isHof && !isBadges && !rows && !error && <div style={muted}>Loading…</div>}
       {!isHof && !isBadges && shown && shown.map(r => {
@@ -398,7 +397,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
             <span style={{ width: 28, textAlign: 'center', fontSize: rank && rank <= 3 ? 18 : 13, color: 'var(--text3)' }}>{rank ? MEDALS[rank - 1] || rank : '–'}</span>
             <span style={{ flex: 1, fontSize: 15, color: rank ? 'var(--text)' : 'var(--text3)' }}>
               {r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
-              {!rank && <span style={{ fontSize: 11, color: 'var(--text3)' }}> · not active</span>}
+              {!rank && lowerWins && <span style={{ fontSize: 11, color: 'var(--text3)' }}> · not active</span>}
               {period === 'week' && degen && ex?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
               {period === 'week' && degen && ex?.streak >= 2 && (
                 <span title="Days in a row" style={{ marginLeft: 6, fontSize: 12, color: 'var(--amber)' }}>🔥{ex.streak}</span>
@@ -416,7 +415,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
           {expanded ? 'Show less' : `${degen ? 'Show the lightweights' : 'Show the degenerates'} (${hiddenCount} more)`}
         </button>
       )}
-      {period === 'week' && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their night</div>}
+      {period === 'week' && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their day</div>}
       {picked && period === 'week' && (
         <PlayerCard row={picked} isMe={picked.user_id === userId} tonight={cached(tonightKey)} failed={tonightFailed} onClose={() => setPicked(null)} />
       )}

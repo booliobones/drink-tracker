@@ -3,7 +3,7 @@
 export const WHATS_NEW = [
   {
     id: '2026-12-25b', date: 'Dec 25', items: [
-      '🍻 Tap a name on the Week board to see their night.',
+      '🍻 Tap a name on the Week board to see their day.',
       '😇 Degenerate mode switch: turn it off and the fewest drinks wins, with 🌿 days dry and Sober weeks.',
       '🏆 The Board shows the top 5. Tap below for the rest.',
     ],
