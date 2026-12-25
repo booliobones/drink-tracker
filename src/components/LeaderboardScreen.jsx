@@ -328,8 +328,13 @@ function Board({ userId, lastSynced, drinks, limit }) {
     ? [...rows].sort((a, b) => (isActive(b) - isActive(a)) || (a.total - b.total) || a.display_name.localeCompare(b.display_name))
         .map((r, _, all) => ({ ...r, rank: isActive(r) ? 1 + all.filter(o => isActive(o) && o.total < r.total).length : null }))
     : rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.total > r.total).length }))
-  // Top 5 by default; your own row always shows, even if you're further down.
-  const shown = !ranked ? null : expanded ? ranked : ranked.filter((r, i) => i < TOP_N || r.user_id === userId)
+  // Top 5 by default, but a tie at 5th place stays together. On the trophy views (weeks won, sober
+  // weeks) anyone at 0 folds away too. Your own row always shows, even if you're further down.
+  const fifth = ranked?.[TOP_N - 1]
+  const keep = (r, i) => r.user_id === userId || (
+    (!showWeeksWon || r.total > 0) && (i < TOP_N || (fifth?.rank != null && r.rank === fifth.rank))
+  )
+  const shown = !ranked ? null : expanded ? ranked : ranked.filter(keep)
   const hiddenCount = ranked ? ranked.length - shown.length : 0
 
   // Tonight's counts for every player, loaded with the Week board so a tapped card opens instantly.
