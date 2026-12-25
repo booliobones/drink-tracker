@@ -1,20 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
 import { badgesForYear, pastYears, FIRST_SEASON, almostThere, isInProgress, nowOf } from '../utils/badges'
 import { effectiveDay } from '../utils/dayBoundary'
+import { earnedKeys, unseen, markSeen } from '../utils/badgeSeen'
 
 const sectionLabel = { fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '1px', margin: '14px 0 8px' }
 const row = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', marginBottom: 6, borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }
 const small = { fontSize: 11, color: 'var(--text3)' }
 
 // A level track as a small tile: emoji, level and a bar toward the next level. Tap for the ladder.
-function Track({ t, onOpen }) {
+function Track({ t, onOpen, isNew }) {
   const goal = t.next ?? t.levels[t.levels.length - 1][0]
   const pct = Math.min(100, (t.value / goal) * 100)
   return (
     <button onClick={onOpen} aria-label={`${t.name}, level ${t.level}`} style={{
-      display: 'flex', flexDirection: 'column', gap: 5, padding: '9px 8px 8px', cursor: 'pointer', textAlign: 'left',
+      position: 'relative', display: 'flex', flexDirection: 'column', gap: 5, padding: '9px 8px 8px', cursor: 'pointer', textAlign: 'left',
       background: 'transparent', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', fontFamily: 'var(--font-body)', minWidth: 0,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
@@ -28,6 +29,7 @@ function Track({ t, onOpen }) {
       <span style={{ ...small, fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {t.value.toLocaleString()}{t.next ? ` / ${t.next.toLocaleString()}` : ' · max'}
       </span>
+      {isNew && <span style={{ position: 'absolute', top: 4, right: 4, fontSize: 8, fontWeight: 700, letterSpacing: '0.5px', color: 'var(--bg)', background: 'var(--gold)', borderRadius: 4, padding: '1px 4px' }}>NEW</span>}
     </button>
   )
 }
@@ -144,7 +146,7 @@ function AlmostThere({ list }) {
 // Badges as a uniform grid: earned first (newest first) in color, locked greyed out, secret ones as ❓.
 // Tap any tile for its details.
 // Collapsed to `rows` rows of 3 until "Show all" is tapped.
-function BadgeSection({ label, list, rows }) {
+function BadgeSection({ label, list, rows, fresh }) {
   const [open, setOpen] = useState(null)
   const [expanded, setExpanded] = useState(false)
   const earned = list.filter(b => b.earned).sort((a, b) => b.earned - a.earned)
@@ -158,7 +160,7 @@ function BadgeSection({ label, list, rows }) {
         {(rows && !expanded ? tiles.slice(0, rows * 3) : tiles).map(b => {
           const hidden = b.secret && !b.earned
           const active = open === b.id
-          const pct = nowOf(b), close = isInProgress(b, list)
+          const pct = nowOf(b), close = isInProgress(b, list), isNew = !!b.earned && fresh?.has(b.id)
           return (
             <button key={b.id} onClick={() => setOpen(o => (o === b.id ? null : b.id))} style={{
               position: 'relative', overflow: 'hidden',
@@ -175,6 +177,7 @@ function BadgeSection({ label, list, rows }) {
                 display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
               }}>{b.name}</span>
               {close && <span style={{ position: 'absolute', left: 0, bottom: 0, height: 3, width: `${pct * 100}%`, background: 'var(--gold)' }} />}
+              {isNew && <span style={{ position: 'absolute', top: 4, right: 4, fontSize: 8, fontWeight: 700, letterSpacing: '0.5px', color: 'var(--bg)', background: 'var(--gold)', borderRadius: 4, padding: '1px 4px' }}>NEW</span>}
             </button>
           )
         })}
@@ -198,6 +201,13 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
     () => pastYears(drinks).map(y => badgesForYear(drinks, y, { limit, kingWeeks })),
     [drinks, limit, kingWeeks],
   )
+  // What's new this visit stays tagged until you leave; opening the tab clears the dots.
+  const [fresh] = useState(() => {
+    try { return new Set(unseen(earnedKeys(drinks, limit))) } catch { return new Set() }
+  })
+  useEffect(() => {
+    try { markSeen(earnedKeys(drinks, limit)) } catch { /* badges are a bonus */ }
+  }, [drinks, limit])
   const oneTime = current.badges.filter(b => !b.secret)
   const secret = current.badges.filter(b => b.secret)
   const count = list => list.filter(b => b.earned).length
@@ -209,12 +219,12 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
 
       <div style={sectionLabel}>Levels</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
-        {current.tracks.map(t => <Track key={t.id} t={t} onOpen={() => setOpenTrack(t.id)} />)}
+        {current.tracks.map(t => <Track key={t.id} t={t} isNew={!!t.level && fresh.has(`${t.id}:${t.level}`)} onOpen={() => setOpenTrack(t.id)} />)}
       </div>
       {openTrack && <TrackCard t={current.tracks.find(t => t.id === openTrack)} onClose={() => setOpenTrack(null)} />}
 
-      <BadgeSection label="One-time" list={oneTime} rows={3} />
-      <BadgeSection label="Secret" list={secret} />
+      <BadgeSection label="One-time" list={oneTime} rows={3} fresh={fresh} />
+      <BadgeSection label="Secret" list={secret} fresh={fresh} />
 
       <button onClick={() => setShowShelf(s => !s)} style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 12, cursor: 'pointer', padding: '10px 0 0' }}>
         {showShelf ? 'Trophy shelf ▴' : 'Trophy shelf ▾'}

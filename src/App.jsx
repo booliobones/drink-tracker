@@ -7,6 +7,7 @@ import LeaderboardScreen from './components/LeaderboardScreen.jsx'
 import { headerStats } from './utils/headerStats.js'
 import { WHATS_NEW, LATEST_ID } from './utils/whatsNew.js'
 import { useSync } from './sync/useSync.js'
+import { useHasNewBadges } from './utils/badgeSeen.js'
 import { recordDeletion } from './sync/sync.js'
 
 const HEADER_STAT_KEY = 'sip_header_stat'
@@ -39,6 +40,7 @@ export default function App() {
   const [tab, setTab] = useState('log')
   const [drinks, setDrinks] = useLocalStorage('sip_drinks', [])
   const [settings, setSettings] = useLocalStorage('sip_settings', { weeklyLimit: 20, weekView: 'count' })
+  const hasNewBadges = useHasNewBadges(drinks, settings.weeklyLimit)
 
   // Header stat rotates: a different one each time the app opens, and tapping it cycles.
   const stats = headerStats(drinks)
@@ -162,7 +164,7 @@ export default function App() {
         {NAV.map(n => (
           <button key={n.id} onClick={() => setTab(n.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, border: 'none', background: 'none', cursor: 'pointer', padding: '8px 4px', color: tab === n.id ? 'var(--gold)' : 'var(--text3)', transition: 'color 0.2s', position: 'relative' }}>
             {tab === n.id && <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', width: 32, height: 2, background: 'var(--gold)', borderRadius: '0 0 2px 2px' }} />}
-            <span style={{ fontSize: 18 }}>{n.icon}</span>
+            <span style={{ fontSize: 18, position: 'relative' }}>{n.icon}{n.id === 'leaderboard' && hasNewBadges && <span aria-label="new badge" style={{ position: 'absolute', top: -1, right: -5, width: 7, height: 7, borderRadius: 99, background: 'var(--gold)', boxShadow: '0 0 0 2px var(--bg2)' }} />}</span>
             <span style={{ fontSize: 9, fontWeight: 500 }}>{n.label}</span>
           </button>
         ))}

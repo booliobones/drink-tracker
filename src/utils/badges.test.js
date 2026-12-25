@@ -259,19 +259,16 @@ describe('third batch: patterns, volume, notes, travel', () => {
     expect(earned([mk(at(12, 5, 12, 30))])).not.toContain('lunch')      // Saturday
     expect(earned([mk(at(12, 1, 13, 5))])).not.toContain('lunch')
   })
-  it('Palindrome, Fibonacci, Rinse & Repeat, Metronome', () => {
-    expect(earned(nightsFrom(11, 2, [2, 4, 6, 4, 2]))).toContain('palindrome')
-    expect(earned(nightsFrom(11, 2, [3, 3, 3, 3, 3]))).not.toContain('palindrome') // flat doesn't count
+  it('Rinse & Repeat, Metronome', () => {
     expect(earned(nightsFrom(11, 2, [3, 3, 3, 3, 3]))).toContain('rinse')
     expect(earned(nightsFrom(11, 2, [2, 2, 2]))).not.toContain('rinse')            // needs 3+
-    expect(earned(nightsFrom(11, 2, [1, 1, 2, 3, 5]))).toContain('fibonacci')
     expect(earned(nightsFrom(11, 2, [1, 1, 1, 1, 1, 1, 1]))).toContain('metronome')
     expect(earned(nightsFrom(11, 2, [1, 1, 1, 1, 1, 1, 2]))).not.toContain('metronome')
     expect(badge(nightsFrom(11, 2, [1, 1, 1, 1]), 'metronome').progress).toMatchObject({ value: 4, goal: 7 })
   })
   it('a gap breaks a pattern, and tonight does not count yet', () => {
-    const gap = [...nightsFrom(11, 2, [2, 4, 6]), ...nightsFrom(11, 6, [4, 2])] // Nov 5 skipped
-    expect(earned(gap)).not.toContain('palindrome')
+    const gap = [...nightsFrom(11, 2, [3, 3]), ...nightsFrom(11, 5, [3])] // Nov 4 skipped
+    expect(earned(gap)).not.toContain('rinse')
     expect(earned(nightsFrom(12, 21, [3, 3, 3]))).not.toContain('rinse') // Dec 23 is tonight
   })
   it('volume: Two-Liter, Daily Value, Bottle Service, Taking the Fifth, Tapped the Keg', () => {
@@ -515,5 +512,131 @@ describe('Hat Trick is only live while it can still happen this week', () => {
   it('Sunday with 2 and tonight already a big night would be earned, so a finished 5+ tonight is not double counted', () => {
     const r = badge([...big(12, 22), ...big(12, 26), ...times(5, i => mk(at(12, 27, 10 + i)))], 'hattrick', { now: at(12, 27, 16) })
     expect(r.earned).toBeTruthy()
+  })
+})
+
+describe('one rule for yellow tiles and Almost there', () => {
+  it('every badge in the row is yellow, and every yellow tile could be in the row', () => {
+    const tonight = [mk(at(12, 23, 12), 'wine'), mk(at(12, 23, 13), 'wine')]
+    const list = run(tonight).badges.filter(b => !b.secret)
+    const yellow = list.filter(b => isInProgress(b, list)).map(b => b.id)
+    for (const b of almostThere(list)) expect(yellow).toContain(b.id)
+    expect(yellow.length).toBeGreaterThanOrEqual(almostThere(list).length)
+    expect(yellow).toContain('bottle') // 2/5 = 40%: yellow now, not just in the row
+  })
+})
+
+describe('temperance badges', () => {
+  // limit 14 in these tests, so half is 7
+  const wk = (mon, counts) => counts.flatMap((n, i) => times(n, j => mk(at(11, mon + i, 18 + j))))   // November weeks start Mon 2, 9, 16, 23, 30
+  it('Half Measures: a finished week with drinks at half the limit or less', () => {
+    expect(earned(wk(2, [3, 2, 2]))).toContain('halfmeasures')       // 7
+    expect(earned(wk(2, [3, 3, 2]))).not.toContain('halfmeasures')   // 8
+    expect(earned([mk(at(12, 21, 20))], { now: at(12, 23, 15) })).not.toContain('halfmeasures') // this week isn't finished
+  })
+  it('Lightweight: a finished week with 1 to 3 drinks (no limit needed)', () => {
+    expect(earned(wk(2, [1, 2]), { limit: 0 })).toContain('lightweight')
+    expect(earned(wk(2, [2, 2]))).not.toContain('lightweight')
+  })
+  it('Bounce Back: half the limit or less right after a week over it', () => {
+    expect(earned([...wk(2, [5, 5, 5]), ...wk(9, [3, 2])])).toContain('bounceback')   // 15 then 5
+    expect(earned([...wk(2, [5, 5, 5]), ...wk(9, [4, 4])])).not.toContain('bounceback') // 15 then 8
+    expect(earned([...wk(2, [5, 5]), ...wk(9, [3])])).not.toContain('bounceback')      // 10 isn't over
+  })
+  it('Cruise Control: 4 finished weeks in a row within the limit', () => {
+    const four = [2, 9, 16, 23].flatMap(m => wk(m, [2]))
+    expect(earned(four)).toContain('cruise')
+    const broken = [2, 9, 16].flatMap(m => wk(m, [2])).concat(wk(16, [0, 15]))  // week of Nov 16 goes over
+    expect(earned(broken, { now: at(11, 25, 12) })).not.toContain('cruise') // dry weeks after count too, so stop on Nov 25
+    expect(earned(broken)).toContain('cruise')                               // ...and by December the run is back to 4
+  })
+  it('Steady Eddie: 4+ nights in a week, none over 3', () => {
+    expect(earned(wk(2, [3, 1, 2, 3]), { limit: 0 })).toContain('steady')
+    expect(earned(wk(2, [3, 1, 2, 4]))).not.toContain('steady')
+    expect(earned(wk(2, [3, 3, 3]))).not.toContain('steady')
+  })
+  it('Designated Driver: a dry Friday and Saturday since you started', () => {
+    const fri = mk(at(11, 6, 20)), sun = mk(at(11, 8, 20)), nextFri = mk(at(11, 13, 20))
+    const by = { now: at(11, 15, 12) }                                                       // only the Nov 6–7 and 13–14 weekends are over
+    expect(earned([mk(at(11, 2, 20)), fri, sun, nextFri], by)).not.toContain('designated')   // drank both Fridays
+    expect(earned([mk(at(11, 2, 20)), sun, nextFri], by)).toContain('designated')            // Nov 6–7 both dry
+    expect(earned([mk(at(12, 22, 20))], { now: at(12, 26, 15) })).not.toContain('designated') // Saturday isn't over
+  })
+  it('Early Night: a finished Fri or Sat with drinks, last one before 10pm', () => {
+    expect(earned([mk(at(12, 4, 19)), mk(at(12, 4, 21, 30))])).toContain('earlynight')
+    expect(earned([mk(at(12, 4, 19)), mk(at(12, 4, 22, 5))])).not.toContain('earlynight')
+    expect(earned([mk(at(12, 4, 19)), mk(at(12, 5, 0, 30))])).not.toContain('earlynight')   // after midnight is still Friday night
+    expect(earned([mk(at(12, 3, 19))])).not.toContain('earlynight')                          // a Thursday
+  })
+  it('Clean Living counts dry days from the first drink through yesterday', () => {
+    const t = run([mk(at(12, 1, 20)), mk(at(12, 5, 20))]).tracks.find(x => x.id === 'clean')
+    expect(t.value).toBe(20) // Dec 1–22 is 22 days, 2 with drinks
+    expect(run([]).tracks.map(x => x.id)).toEqual(['alcoholic', 'volume', 'dimaggio', 'rules', 'clean', 'camel'])
+  })
+})
+
+describe('more good-behavior badges', () => {
+  const nightsFrom = (m, day, counts) => counts.flatMap((n, i) => times(n, j => mk(at(m, day + i, 18 + j))))
+  const wk = (mon, counts) => counts.flatMap((n, i) => times(n, j => mk(at(11, mon + i, 18 + j))))
+  it('Decrescendo: 4 nights in a row with drinks, each fewer than the last', () => {
+    expect(earned(nightsFrom(11, 2, [5, 3, 2, 1]))).toContain('decrescendo')
+    expect(earned(nightsFrom(11, 2, [4, 3, 3, 1]))).not.toContain('decrescendo')                 // a tie
+    expect(earned([...nightsFrom(11, 2, [4, 3, 2]), ...nightsFrom(11, 6, [1])])).not.toContain('decrescendo') // a dry night breaks it
+    expect(earned(nightsFrom(12, 20, [4, 3, 2, 1]))).not.toContain('decrescendo')                // ends tonight (Dec 23), which isn't over
+  })
+  it('The Tortoise: 4+ drinks, every one at least an hour after the last', () => {
+    expect(earned(times(4, i => mk(at(12, 5, 18 + i))))).toContain('tortoise')                    // hourly
+    expect(earned([...times(3, i => mk(at(12, 5, 18 + i))), mk(at(12, 5, 20, 30))])).not.toContain('tortoise')
+    expect(earned(times(3, i => mk(at(12, 5, 18 + i))))).not.toContain('tortoise')              // only 3
+  })
+  it('One-Hit Wonder: exactly 1 drink on a finished Fri or Sat night', () => {
+    expect(earned([mk(at(12, 5, 20))])).toContain('onehit')                                      // Saturday
+    expect(earned([mk(at(12, 5, 20)), mk(at(12, 5, 21))])).not.toContain('onehit')
+    expect(earned([mk(at(12, 3, 20))])).not.toContain('onehit')                                  // Thursday
+  })
+  it('Weekends Only: a finished week with drinks only Friday to Sunday', () => {
+    const before = [mk(at(10, 28, 20))]                                                         // started the week before
+    expect(earned([...before, ...wk(2, [0, 0, 0, 0, 2, 3, 1])], { now: at(11, 9, 12) })).toContain('weekendsonly')
+    expect(earned([...before, ...wk(2, [0, 0, 0, 1, 2, 3, 1])], { now: at(11, 9, 12) })).not.toContain('weekendsonly') // a Thursday drink
+  })
+  it('Half-Life: 3 weeks in a row, each half the one before, starting at 8+', () => {
+    const w = (mon, n) => times(n, i => mk(at(11, mon + (i % 7), 12 + Math.floor(i / 7))))
+    expect(earned([...w(2, 16), ...w(9, 8), ...w(16, 4)])).toContain('halflife')
+    const by = { now: at(11, 23, 12) }                                                         // before a dry 4th week could finish a new run
+    expect(earned([...w(2, 16), ...w(9, 9), ...w(16, 4)], by)).not.toContain('halflife')        // 9 is more than half of 16
+    expect(earned([...w(2, 6), ...w(9, 3), ...w(16, 1)], by)).not.toContain('halflife')         // starts under 8
+    expect(earned([...w(2, 16), ...w(9, 9), ...w(16, 4)])).toContain('halflife')                // later: 9 → 4 → 0 is a real one
+  })
+  it('Off-Season: a full month after you started, already over, with 8 or fewer', () => {
+    const oct = n => times(n, i => mk(at(10, 1 + i * 3, 20)))                                  // first drink Oct 1
+    const by = { now: at(11, 15, 12) }                                                       // November isn't over yet
+    expect(earned(oct(8), by)).toContain('offseason')                                        // October: 8
+    expect(earned(oct(9), by)).not.toContain('offseason')                                    // October: 9
+    expect(earned([mk(at(10, 15, 20))], by)).not.toContain('offseason')                      // started mid-October, so October is partial
+    expect(earned(oct(9))).toContain('offseason')                                            // by Dec 23, an empty November counts
+  })
+})
+
+describe('Doghead', () => {
+  const note = text => [{ ...mk(at(12, 5, 20)), description: text }]
+  it('any word with "fish" in it, any case', () => {
+    expect(earned(note('fish'))).toContain('doghead')
+    expect(earned(note('FISH!'))).toContain('doghead')
+    expect(earned(note('beer with fish'))).toContain('doghead')
+    expect(earned(note('selfish move'))).toContain('doghead')
+    expect(earned(note('Fishbowl'))).toContain('doghead')
+    expect(earned(note('ipa'))).not.toContain('doghead')
+    expect(run([]).badges.find(b => b.id === 'doghead').secret).toBeFalsy()
+  })
+})
+
+describe('good-behavior week badges skip a half-empty first week', () => {
+  it('starting on a Saturday does not earn Weekends Only or Lightweight for that week', () => {
+    const sat = [mk(at(12, 5, 20)), mk(at(12, 6, 20))]          // first ever drinks: Sat Dec 5, Sun Dec 6
+    expect(earned(sat, { now: at(12, 8, 12) })).not.toContain('weekendsonly')
+    expect(earned(sat, { now: at(12, 8, 12) })).not.toContain('lightweight')
+    expect(earned(sat, { now: at(12, 8, 12) })).not.toContain('halfmeasures')
+    const next = [...sat, mk(at(12, 12, 20))]                     // the next full week, Sat only
+    expect(earned(next, { now: at(12, 15, 12) })).toContain('weekendsonly')
   })
 })

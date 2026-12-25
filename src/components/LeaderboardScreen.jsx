@@ -3,6 +3,7 @@ import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterva
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
 import BadgesView from './BadgesView'
+import { useHasNewBadges } from '../utils/badgeSeen'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
 
 const card = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }
@@ -202,6 +203,7 @@ function DisplayNameForm({ userId, onSaved }) {
 
 function Board({ userId, lastSynced, drinks, limit }) {
   const [period, setPeriod] = useState('week')
+  const hasNewBadges = useHasNewBadges(drinks, limit)
   const [metric, setMetric] = useState('drinks')
   const [fetched, setFetched] = useState({})
   const [error, setError] = useState(null)
@@ -268,7 +270,9 @@ function Board({ userId, lastSynced, drinks, limit }) {
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {[['week', 'Week'], ['year', 'Year'], ['badges', 'Badges'], ['hof', 'HOF']].map(([p, text]) => (
-          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1 }}>{text}</button>
+          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
+            {text}{p === 'badges' && hasNewBadges && period !== 'badges' && <span aria-label="new badge" style={{ position: 'absolute', top: 4, right: 6, width: 7, height: 7, borderRadius: 99, background: 'var(--gold)', boxShadow: '0 0 0 2px var(--bg2)' }} />}
+          </button>
         ))}
       </div>
       {!isBadges && <div style={label}>{title}</div>}
