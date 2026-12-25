@@ -6,7 +6,7 @@ import ReportsScreen from './components/ReportsScreen.jsx'
 import LeaderboardScreen from './components/LeaderboardScreen.jsx'
 import { headerStats } from './utils/headerStats.js'
 import { WHATS_NEW, LATEST_ID } from './utils/whatsNew.js'
-import { useSync } from './sync/useSync.js'
+import { useSync, useShareLimit } from './sync/useSync.js'
 import { useHasNewBadges } from './utils/badgeSeen.js'
 import { recordDeletion } from './sync/sync.js'
 
@@ -63,6 +63,7 @@ export default function App() {
   }
 
   const sync = useSync(drinks, setDrinks)
+  useShareLimit(sync.userId, settings.weeklyLimit)
 
   // Each drink keeps the time-zone offset it was logged in, so travel never shifts its day or time.
   const addDrink = (drink) => setDrinks(prev => {

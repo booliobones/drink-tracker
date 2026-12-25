@@ -20,10 +20,17 @@ const TOP_N = 5
 const DEGEN_KEY = 'sip_degenerate'
 
 // Tap a player on the Week board: how their day is going. Counts only, never times or notes.
-export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
+// The Board's icons are explained here instead of in a legend, so the list itself stays clean.
+export function PlayerCard({ row, isMe, tonight, failed, ex, degen, onClose }) {
   const mine = tonight?.filter(t => t.user_id === row.user_id) ?? []
   const total = mine.reduce((s, t) => s + t.n, 0)
   const byType = Object.keys(DRINK_EMOJI).map(type => [type, mine.find(t => t.type === type)?.n ?? 0]).filter(([, n]) => n > 0)
+  const notes = [
+    degen && ex?.streak >= 2 && ['🔥', `${ex.streak} days in a row`],
+    degen && ex?.last_week_champ && ['👑', 'Won last week'],
+    !degen && ex?.active !== false && ex?.dry_days >= 2 && ['🌿', `${ex.dry_days} days dry`],
+    ex?.over_limit && ['🔴', `Over ${isMe ? 'your' : 'their'} limit this week`, true],
+  ].filter(Boolean)
   return (
     <Popup onClose={onClose} gold={total > 0}>
       <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>
@@ -31,7 +38,7 @@ export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
       </div>
       <div style={{ ...label, marginTop: 14, marginBottom: 8 }}>Today</div>
       {!tonight ? (
-        <div style={muted}>{failed ? "Couldn't load tonight right now." : 'Loading…'}</div>
+        <div style={muted}>{failed ? "Couldn't load today right now." : 'Loading…'}</div>
       ) : total === 0 ? (
         <div style={{ fontSize: 15, color: 'var(--text2)' }}>Dry so far today.</div>
       ) : (
@@ -44,6 +51,13 @@ export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
             {byType.map(([type, n]) => <span key={type}>{DRINK_EMOJI[type]} {n}</span>)}
           </div>
         </>
+      )}
+      {notes.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--border)', marginTop: 16, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {notes.map(([icon, text, red]) => (
+            <div key={text} style={{ fontSize: 13, color: red ? 'var(--red)' : 'var(--text2)' }}>{icon} {text}</div>
+          ))}
+        </div>
       )}
     </Popup>
   )
@@ -381,7 +395,6 @@ function Board({ userId, lastSynced, drinks, limit }) {
       )}
       {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
       {isBadges && <BadgesView drinks={drinks} limit={limit} kingWeeks={kingWeeks} />}
-      {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>{degen ? "👑 last week's champ · 🔥 days in a row" : "🌿 days dry"}</div>}
       {!isHof && !isBadges && error && <div style={errorText}>{error}</div>}
       {!isHof && !isBadges && !rows && !error && <div style={muted}>Loading…</div>}
       {!isHof && !isBadges && shown && shown.map(r => {
@@ -406,7 +419,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
                 <span title="Days dry" style={{ marginLeft: 6, fontSize: 12, color: 'var(--green)' }}>🌿{ex.dry_days}</span>
               )}
             </span>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)' }}>{r.total}</span>
+            <span title={period === 'week' && ex?.over_limit ? 'Over their limit' : undefined} style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: period === 'week' && ex?.over_limit ? 'var(--red)' : 'var(--gold)' }}>{r.total}</span>
           </div>
         )
       })}
@@ -417,7 +430,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
       )}
       {period === 'week' && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their day</div>}
       {picked && period === 'week' && (
-        <PlayerCard row={picked} isMe={picked.user_id === userId} tonight={cached(tonightKey)} failed={tonightFailed} onClose={() => setPicked(null)} />
+        <PlayerCard row={picked} isMe={picked.user_id === userId} tonight={cached(tonightKey)} failed={tonightFailed} ex={extras[picked.user_id]} degen={degen} onClose={() => setPicked(null)} />
       )}
     </div>
   )

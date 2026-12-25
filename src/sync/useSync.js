@@ -7,6 +7,20 @@ const DEBOUNCE_MS = 1500
 const SEEN_KEY = 'sip_seen_ping'
 const SEEN_EVERY_MS = 6 * 60 * 60 * 1000
 
+// Shares this phone's weekly limit so the Board can flag "over the limit" (only yes/no is ever shown
+// to others). Writes only when the limit or account changes; failures just retry next time.
+const LIMIT_KEY = 'sip_limit_shared'
+export function useShareLimit(userId, limit) {
+  useEffect(() => {
+    if (!supabase || !userId || !Number.isInteger(limit) || limit < 1 || limit > 1000) return
+    const tag = `${userId}:${limit}`
+    try { if (localStorage.getItem(LIMIT_KEY) === tag) return } catch { return }
+    supabase.rpc('set_weekly_limit', { p_limit: limit }).then(({ error }) => {
+      if (!error) try { localStorage.setItem(LIMIT_KEY, tag) } catch { /* optional */ }
+    }, () => {})
+  }, [userId, limit])
+}
+
 export function useSync(drinks, setDrinks) {
   const [session, setSession] = useState(null)
   const [status, setStatus] = useState({ state: 'idle', lastSynced: null, error: null, ownerMismatch: false })

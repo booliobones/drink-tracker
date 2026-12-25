@@ -6,6 +6,7 @@ export const WHATS_NEW = [
       '🍻 Tap a name on the Week board to see their day.',
       '😇 Degenerate mode switch: turn it off and the fewest drinks wins, with 🌿 days dry and Sober weeks.',
       '🏆 The Board shows the top 5. Tap below for the rest.',
+      '🔴 A red number on the Week board means they\'re over their limit. Tap a name to see what the icons mean.',
     ],
   },
   {

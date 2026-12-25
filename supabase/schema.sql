@@ -4,7 +4,8 @@ create table public.profiles (
   id uuid primary key references auth.users on delete cascade default auth.uid(),
   display_name text not null check (char_length(display_name) between 1 and 30),
   created_at timestamptz not null default now(),
-  last_seen timestamptz -- last time the app was opened; only ever exposed as active or not
+  last_seen timestamptz, -- last time the app was opened; only ever exposed as active or not
+  weekly_limit smallint check (weekly_limit between 1 and 1000) -- each phone's limit; only ever exposed as over or not
 );
 
 create table public.drinks (
@@ -194,11 +195,22 @@ $$;
 revoke execute on function public.mark_seen() from public, anon;
 grant execute on function public.mark_seen() to authenticated;
 
--- Board extras v2. Per person: drinking streak and last week's champ (as before), plus:
---   dry_days  full dry days in a row ending yesterday (today isn't over); 0 if they drank today
---   active    opened the app or logged a drink in the last 30 days; only active people rank on the sober board
+-- Each phone saves its own weekly limit here (own row only; bad values are ignored).
+create function public.set_weekly_limit(p_limit int)
+returns void
+language sql security definer set search_path = public volatile as $$
+  update profiles set weekly_limit = p_limit
+  where id = auth.uid() and p_limit between 1 and 1000;
+$$;
+
+revoke execute on function public.set_weekly_limit(int) from public, anon;
+grant execute on function public.set_weekly_limit(int) to authenticated;
+
+-- Board extras v2. Per person: drinking streak, last week's champ, dry_days (full dry days ending
+-- yesterday), active (opened the app or logged in the last 30 days), and over_limit: this week's drinks (Monday through today) above their saved limit.
+-- No saved limit yet (phone not updated) = false.
 create function public.get_board_extras_v2(p_today date)
-returns table (user_id uuid, streak int, last_week_champ boolean, dry_days int, active boolean)
+returns table (user_id uuid, streak int, last_week_champ boolean, dry_days int, active boolean, over_limit boolean)
 language sql security definer set search_path = public stable as $$
   with days as (
     select distinct d.user_id, d.effective_date as day
@@ -223,16 +235,25 @@ language sql security definer set search_path = public stable as $$
       and d.effective_date between date_trunc('week', p_today::timestamp)::date - 7
                                and date_trunc('week', p_today::timestamp)::date - 1
     group by d.user_id
+  ),
+  this_week as (
+    select d.user_id, count(*) as n
+    from drinks d
+    where d.deleted_at is null
+      and d.effective_date between date_trunc('week', p_today::timestamp)::date and p_today
+    group by d.user_id
   )
   select p.id,
          coalesce(s.n, 0),
          coalesce(lw.n = (select max(n) from last_week), false),
          case when ld.day is null or ld.day = p_today then 0 else p_today - ld.day - 1 end,
-         coalesce(greatest((p.last_seen at time zone 'America/New_York')::date, ld.day) >= p_today - 29, false)
+         coalesce(greatest((p.last_seen at time zone 'America/New_York')::date, ld.day) >= p_today - 29, false),
+         coalesce(tw.n > p.weekly_limit, false)
   from profiles p
   left join streaks s on s.user_id = p.id
   left join last_day ld on ld.user_id = p.id
   left join last_week lw on lw.user_id = p.id
+  left join this_week tw on tw.user_id = p.id
   where auth.uid() is not null;
 $$;
 
