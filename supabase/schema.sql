@@ -3,7 +3,8 @@
 create table public.profiles (
   id uuid primary key references auth.users on delete cascade default auth.uid(),
   display_name text not null check (char_length(display_name) between 1 and 30),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  last_seen timestamptz -- last time the app was opened; only ever exposed as active or not
 );
 
 create table public.drinks (
@@ -164,6 +165,112 @@ $$;
 
 revoke execute on function public.get_board_extras(date) from public, anon;
 grant execute on function public.get_board_extras(date) to authenticated;
+
+-- Week board: each person's drinks tonight, counted by type. Counts only: no times, no notes.
+-- p_today is the caller's local "effective" day (6am rule), since the server doesn't know time zones.
+create function public.get_board_tonight(p_today date)
+returns table (user_id uuid, type text, n int)
+language sql security definer set search_path = public stable as $$
+  select d.user_id, d.type, count(*)::int
+  from drinks d
+  join profiles p on p.id = d.user_id
+  where auth.uid() is not null
+    and d.deleted_at is null
+    and d.effective_date = p_today
+  group by d.user_id, d.type;
+$$;
+
+revoke execute on function public.get_board_tonight(date) from public, anon;
+grant execute on function public.get_board_tonight(date) to authenticated;
+
+-- When each person last opened the app (set by the server's clock, own row only). Never shown to
+-- anyone: other people only ever see "active or not".
+create function public.mark_seen()
+returns void
+language sql security definer set search_path = public volatile as $$
+  update profiles set last_seen = now() where id = auth.uid();
+$$;
+
+revoke execute on function public.mark_seen() from public, anon;
+grant execute on function public.mark_seen() to authenticated;
+
+-- Board extras v2. Per person: drinking streak and last week's champ (as before), plus:
+--   dry_days  full dry days in a row ending yesterday (today isn't over); 0 if they drank today
+--   active    opened the app or logged a drink in the last 30 days; only active people rank on the sober board
+create function public.get_board_extras_v2(p_today date)
+returns table (user_id uuid, streak int, last_week_champ boolean, dry_days int, active boolean)
+language sql security definer set search_path = public stable as $$
+  with days as (
+    select distinct d.user_id, d.effective_date as day
+    from drinks d
+    where d.deleted_at is null and d.effective_date <= p_today
+  ),
+  islands as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp from days
+  ),
+  streaks as (
+    select user_id, count(*)::int as n from islands
+    group by user_id, grp
+    having max(day) >= p_today - 1
+  ),
+  last_day as (
+    select user_id, max(day) as day from days group by user_id
+  ),
+  last_week as (
+    select d.user_id, count(*) as n
+    from drinks d
+    where d.deleted_at is null
+      and d.effective_date between date_trunc('week', p_today::timestamp)::date - 7
+                               and date_trunc('week', p_today::timestamp)::date - 1
+    group by d.user_id
+  )
+  select p.id,
+         coalesce(s.n, 0),
+         coalesce(lw.n = (select max(n) from last_week), false),
+         case when ld.day is null or ld.day = p_today then 0 else p_today - ld.day - 1 end,
+         coalesce(greatest((p.last_seen at time zone 'America/New_York')::date, ld.day) >= p_today - 29, false)
+  from profiles p
+  left join streaks s on s.user_id = p.id
+  left join last_day ld on ld.user_id = p.id
+  left join last_week lw on lw.user_id = p.id
+  where auth.uid() is not null;
+$$;
+
+revoke execute on function public.get_board_extras_v2(date) from public, anon;
+grant execute on function public.get_board_extras_v2(date) to authenticated;
+
+-- Sober weeks: finished Mon–Sun weeks in the range with 0 drinks. Only weeks that start after the
+-- person's first logged drink and end by the last time they were around (opened the app or logged),
+-- so new members don't get credit for before they joined and quiet accounts stop collecting.
+create function public.get_sober_weeks(p_start date, p_end date)
+returns table (user_id uuid, display_name text, weeks bigint)
+language sql security definer set search_path = public stable as $$
+  with span as (
+    select p.id, p.display_name,
+           min(d.effective_date) as first_day,
+           greatest((p.last_seen at time zone 'America/New_York')::date, max(d.effective_date)) as seen_until
+    from profiles p
+    left join drinks d on d.user_id = p.id and d.deleted_at is null
+    group by p.id, p.display_name, p.last_seen
+  ),
+  weeks as (
+    select w::date as week
+    from generate_series(date_trunc('week', p_start::timestamp), p_end::timestamp, interval '1 week') w
+    where w::date + 6 <= p_end
+  )
+  select s.id, s.display_name,
+         count(wk.week) filter (where wk.week > s.first_day and wk.week + 6 <= s.seen_until
+           and not exists (select 1 from drinks d where d.user_id = s.id and d.deleted_at is null
+                             and d.effective_date between wk.week and wk.week + 6))
+  from span s
+  cross join weeks wk
+  where auth.uid() is not null
+  group by s.id, s.display_name
+  order by 3 desc, s.display_name;
+$$;
+
+revoke execute on function public.get_sober_weeks(date, date) from public, anon;
+grant execute on function public.get_sober_weeks(date, date) to authenticated;
 
 -- Badges: the Mondays of finished weeks the caller won outright or tied for (most drinks, at least one).
 -- Only ever returns the caller's own wins.

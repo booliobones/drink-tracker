@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
-import BadgesView from './BadgesView'
+import BadgesView, { Popup } from './BadgesView'
+import { DRINK_EMOJI } from '../utils/drinkTypes'
 import { useHasNewBadges } from '../utils/badgeSeen'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
 
@@ -15,16 +16,57 @@ const dangerBtn = { ...secondaryBtn, border: '1px solid #5a2020', background: 't
 const muted = { fontSize: 12, color: 'var(--text3)', lineHeight: 1.5 }
 const errorText = { fontSize: 12, color: 'var(--red)', marginTop: 8 }
 const MEDALS = ['🥇', '🥈', '🥉']
+const TOP_N = 5
+const DEGEN_KEY = 'sip_degenerate'
+// Sober board only ranks people who opened the app or logged in the last 30 days, so dead accounts can't win with 0.
+const ACTIVE_DAYS = 30
+
+// Tap a player on the Week board: how their night is going. Counts only, never times or notes.
+export function PlayerCard({ row, isMe, tonight, failed, onClose }) {
+  const mine = tonight?.filter(t => t.user_id === row.user_id) ?? []
+  const total = mine.reduce((s, t) => s + t.n, 0)
+  const byType = Object.keys(DRINK_EMOJI).map(type => [type, mine.find(t => t.type === type)?.n ?? 0]).filter(([, n]) => n > 0)
+  return (
+    <Popup onClose={onClose} gold={total > 0}>
+      <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>
+        {row.display_name}{isMe && <span style={{ fontSize: 12, color: 'var(--text3)', fontFamily: 'var(--font-body)', fontWeight: 400 }}> (you)</span>}
+      </div>
+      <div style={{ ...label, marginTop: 14, marginBottom: 8 }}>Tonight</div>
+      {!tonight ? (
+        <div style={muted}>{failed ? "Couldn't load tonight right now." : 'Loading…'}</div>
+      ) : total === 0 ? (
+        <div style={{ fontSize: 15, color: 'var(--text2)' }}>Not out tonight.</div>
+      ) : (
+        <>
+          <div>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 40, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{total}</span>
+            <span style={{ fontSize: 13, color: 'var(--text3)', marginLeft: 6 }}>{total === 1 ? 'drink' : 'drinks'}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 10, fontSize: 16, color: 'var(--text2)' }}>
+            {byType.map(([type, n]) => <span key={type}>{DRINK_EMOJI[type]} {n}</span>)}
+          </div>
+        </>
+      )}
+    </Popup>
+  )
+}
 
 // Last results from the server, kept on the device so the Board shows instantly on the next visit
 // while fresh numbers load in the background. Purely a display cache: drinks never come from here.
 const boardCache = (() => {
   const KEY = 'sip_board_cache'
+  const MAX_ENTRIES = 40
   let mem = {}
   try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { mem = {} }
   return {
     get: k => mem[k],
-    set: (k, v) => { mem[k] = v; try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch { /* storage full: cache is optional */ } },
+    // Keeps only the most recently saved entries: keys carry dates, so without a cap old days pile up forever.
+    set: (k, v) => {
+      delete mem[k]; mem[k] = v
+      const keys = Object.keys(mem)
+      keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES)).forEach(old => delete mem[old])
+      try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch { /* storage full: cache is optional */ }
+    },
   }
 })()
 
@@ -205,6 +247,10 @@ function Board({ userId, lastSynced, drinks, limit }) {
   const [period, setPeriod] = useState('week')
   const hasNewBadges = useHasNewBadges(drinks, limit)
   const [metric, setMetric] = useState('drinks')
+  // Degenerate mode (default): most drinks wins. Off: fewest wins, and the icons reward dry spells.
+  const [degen, setDegen] = useState(() => localStorage.getItem(DEGEN_KEY) !== 'off')
+  const toggleDegen = () => setDegen(on => { try { localStorage.setItem(DEGEN_KEY, on ? 'off' : 'on') } catch { /* optional */ } return !on })
+  const [expanded, setExpanded] = useState(false)
   const [fetched, setFetched] = useState({})
   const [error, setError] = useState(null)
   const { start, end, title } = periodRange(period)
@@ -218,9 +264,12 @@ function Board({ userId, lastSynced, drinks, limit }) {
   const startKey = format(start, 'yyyy-MM-dd')
   const endKey = format(showWeeksWon ? lastSunday : end, 'yyyy-MM-dd')
   const lastSundayKey = format(lastSunday, 'yyyy-MM-dd')
-  const rowsKey = `${showWeeksWon ? 'won' : 'board'}:${startKey}:${endKey}`
-  const extrasKey = `extras:${todayKey}`
+  const rowsKey = `${showWeeksWon ? (degen ? 'won' : 'sober') : 'board'}:${startKey}:${endKey}`
+  const extrasKey = `extras2:${todayKey}`
   const kingKey = `king:${userId}:${lastSundayKey}`
+  const tonightKey = `tonight:${todayKey}`
+  const [picked, setPicked] = useState(null)
+  const [tonightFailed, setTonightFailed] = useState(false)
   // Fresh results if we have them this visit, otherwise the last ones saved on the device.
   const cached = k => fetched[k] ?? boardCache.get(k) ?? null
   const store = (k, v) => { boardCache.set(k, v); setFetched(f => ({ ...f, [k]: v })) }
@@ -234,15 +283,15 @@ function Board({ userId, lastSynced, drinks, limit }) {
     if (isHof || isBadges) return
     let cancelled = false
     const query = showWeeksWon
-      ? supabase.rpc('get_weeks_won', { p_start: startKey, p_end: endKey })
+      ? supabase.rpc(degen ? 'get_weeks_won' : 'get_sober_weeks', { p_start: startKey, p_end: endKey })
       : supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey })
     query.then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else { setError(null); store(rowsKey, showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won })) : data) }
+      else { setError(null); store(rowsKey, showWeeksWon ? data.map(r => ({ ...r, total: r.weeks_won ?? r.weeks })) : data) }
     })
     return () => { cancelled = true }
-  }, [isHof, isBadges, showWeeksWon, startKey, endKey, rowsKey, lastSynced])
+  }, [isHof, isBadges, showWeeksWon, degen, startKey, endKey, rowsKey, lastSynced])
 
   // King of the Hill badge: finished weeks this person won. Optional, like the other extras.
   useEffect(() => {
@@ -255,63 +304,117 @@ function Board({ userId, lastSynced, drinks, limit }) {
     return () => { cancelled = true }
   }, [isBadges, lastSundayKey, kingKey, lastSynced])
 
-  // Weekly extras (streaks, last week's champ). Optional: if this fails, the board just shows without them.
+  // Board extras: streaks, dry days, last week's champ, and who's active (for the sober board).
+  // Optional: if this fails, the board just shows without them. Falls back to the older function
+  // in case the database hasn't been updated yet.
+  useEffect(() => {
+    if (period !== 'week' && period !== 'year') return
+    let cancelled = false
+    supabase.rpc('get_board_extras_v2', { p_today: todayKey })
+      .then(res => res.error ? supabase.rpc('get_board_extras', { p_today: todayKey }) : res)
+      .then(({ data, error }) => {
+        if (cancelled || error) return
+        store(extrasKey, Object.fromEntries(data.map(r => [r.user_id, r])))
+      })
+    return () => { cancelled = true }
+  }, [period, todayKey, extrasKey, lastSynced])
+
+  // Ranking. Degenerate mode keeps the server's order (most first). Sober mode puts active people
+  // first, fewest drinks on top; inactive people sit at the bottom unranked. Sober weeks (weeks with
+  // 0 drinks) are "more is better", so they rank like degenerate mode.
+  const lowerWins = !degen && !showWeeksWon
+  const isActive = r => extras[r.user_id]?.active ?? true
+  const ranked = !rows ? null : lowerWins
+    ? [...rows].sort((a, b) => (isActive(b) - isActive(a)) || (a.total - b.total) || a.display_name.localeCompare(b.display_name))
+        .map((r, _, all) => ({ ...r, rank: isActive(r) ? 1 + all.filter(o => isActive(o) && o.total < r.total).length : null }))
+    : rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.total > r.total).length }))
+  // Top 5 by default; your own row always shows, even if you're further down.
+  const shown = !ranked ? null : expanded ? ranked : ranked.filter((r, i) => i < TOP_N || r.user_id === userId)
+  const hiddenCount = ranked ? ranked.length - shown.length : 0
+
+  // Tonight's counts for every player, loaded with the Week board so a tapped card opens instantly.
   useEffect(() => {
     if (period !== 'week') return
     let cancelled = false
-    supabase.rpc('get_board_extras', { p_today: todayKey }).then(({ data, error }) => {
-      if (cancelled || error) return
-      store(extrasKey, Object.fromEntries(data.map(r => [r.user_id, r])))
+    supabase.rpc('get_board_tonight', { p_today: todayKey }).then(({ data, error }) => {
+      if (cancelled) return
+      setTonightFailed(!!error)
+      if (!error) store(tonightKey, data)
     })
     return () => { cancelled = true }
-  }, [period, todayKey, extrasKey, lastSynced])
+  }, [period, todayKey, tonightKey, lastSynced])
 
   return (
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {[['week', 'Week'], ['year', 'Year'], ['badges', 'Badges'], ['hof', 'HOF']].map(([p, text]) => (
-          <button key={p} onClick={() => setPeriod(p)} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
+          <button key={p} onClick={() => { setPeriod(p); setExpanded(false) }} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
             {text}{p === 'badges' && hasNewBadges && period !== 'badges' && <span aria-label="new badge" style={{ position: 'absolute', top: 4, right: 6, width: 7, height: 7, borderRadius: 99, background: 'var(--gold)', boxShadow: '0 0 0 2px var(--bg2)' }} />}
           </button>
         ))}
       </div>
-      {!isBadges && <div style={label}>{title}</div>}
+      {(period === 'week' || period === 'year') ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+          <div style={{ ...label, marginBottom: 0 }}>{title}</div>
+          <button onClick={toggleDegen} role="switch" aria-checked={degen} aria-label="Degenerate mode" style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: degen ? 'var(--gold)' : 'var(--text3)' }}>
+            {degen ? '😈' : '😇'} Degenerate
+            <span style={{ width: 30, height: 17, borderRadius: 99, background: degen ? 'var(--gold)' : 'var(--bg3)', border: '1px solid var(--border)', position: 'relative', transition: 'background .15s' }}>
+              <span style={{ position: 'absolute', top: 1, left: degen ? 14 : 1, width: 13, height: 13, borderRadius: 99, background: degen ? '#111' : 'var(--text3)', transition: 'left .15s' }} />
+            </span>
+          </button>
+        </div>
+      ) : !isBadges && <div style={label}>{title}</div>}
       {period === 'year' && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 6 }}>
-            {[['drinks', 'Total drinks'], ['weeks', 'Weeks won']].map(([m, text]) => (
-              <button key={m} onClick={() => setMetric(m)} style={pill(metric === m)}>{text}</button>
+            {[['drinks', 'Total drinks'], ['weeks', degen ? 'Weeks won' : 'Sober weeks']].map(([m, text]) => (
+              <button key={m} onClick={() => { setMetric(m); setExpanded(false) }} style={pill(metric === m)}>{text}</button>
             ))}
           </div>
-          {showWeeksWon && <span style={{ fontSize: 11, color: 'var(--text3)' }}>of {completedWeeks} · ties all win</span>}
+          {showWeeksWon && <span style={{ fontSize: 11, color: 'var(--text3)' }}>{degen ? `of ${completedWeeks} · ties all win` : `of ${completedWeeks} · weeks with 0 drinks`}</span>}
         </div>
       )}
       {isHof && <HallOfFame userId={userId} lastSynced={lastSynced} />}
       {isBadges && <BadgesView drinks={drinks} limit={limit} kingWeeks={kingWeeks} />}
-      {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>👑 last week's champ · 🔥 days in a row</div>}
+      {period === 'week' && <div style={{ ...muted, fontSize: 11, marginBottom: 8 }}>{degen ? "👑 last week's champ · 🔥 days in a row" : "🌿 days dry"}</div>}
+      {lowerWins && <div style={{ ...muted, fontSize: 11, marginTop: -4, marginBottom: 8 }}>Fewest drinks wins · only ranks people active in the last {ACTIVE_DAYS} days</div>}
       {!isHof && !isBadges && error && <div style={errorText}>{error}</div>}
       {!isHof && !isBadges && !rows && !error && <div style={muted}>Loading…</div>}
-      {!isHof && !isBadges && rows && rows.map(r => {
-        const rank = 1 + rows.filter(o => o.total > r.total).length
+      {!isHof && !isBadges && shown && shown.map(r => {
+        const { rank } = r
         const isMe = r.user_id === userId
+        const ex = extras[r.user_id]
         return (
-          <div key={r.user_id} style={{
-            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6,
+          <div key={r.user_id} {...(period === 'week' && { role: 'button', onClick: () => setPicked(r) })} style={{
+            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6, cursor: period === 'week' ? 'pointer' : 'default',
             borderRadius: 'var(--radius-sm)', background: isMe ? 'var(--bg3)' : 'transparent',
             border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
           }}>
-            <span style={{ width: 28, textAlign: 'center', fontSize: rank <= 3 ? 18 : 13, color: 'var(--text3)' }}>{MEDALS[rank - 1] || rank}</span>
-            <span style={{ flex: 1, fontSize: 15, color: 'var(--text)' }}>
+            <span style={{ width: 28, textAlign: 'center', fontSize: rank && rank <= 3 ? 18 : 13, color: 'var(--text3)' }}>{rank ? MEDALS[rank - 1] || rank : '–'}</span>
+            <span style={{ flex: 1, fontSize: 15, color: rank ? 'var(--text)' : 'var(--text3)' }}>
               {r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
-              {period === 'week' && extras[r.user_id]?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
-              {period === 'week' && extras[r.user_id]?.streak >= 2 && (
-                <span title="Days in a row" style={{ marginLeft: 6, fontSize: 12, color: 'var(--amber)' }}>🔥{extras[r.user_id].streak}</span>
+              {!rank && <span style={{ fontSize: 11, color: 'var(--text3)' }}> · not active</span>}
+              {period === 'week' && degen && ex?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
+              {period === 'week' && degen && ex?.streak >= 2 && (
+                <span title="Days in a row" style={{ marginLeft: 6, fontSize: 12, color: 'var(--amber)' }}>🔥{ex.streak}</span>
+              )}
+              {period === 'week' && !degen && rank && ex?.dry_days >= 2 && (
+                <span title="Days dry" style={{ marginLeft: 6, fontSize: 12, color: 'var(--green)' }}>🌿{ex.dry_days}</span>
               )}
             </span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)' }}>{r.total}</span>
           </div>
         )
       })}
+      {!isHof && !isBadges && ranked && (expanded || hiddenCount > 0) && (
+        <button onClick={() => setExpanded(e => !e)} style={{ ...secondaryBtn, marginTop: 2, padding: '9px', fontSize: 13 }}>
+          {expanded ? 'Show less' : `${degen ? 'Show the lightweights' : 'Show the degenerates'} (${hiddenCount} more)`}
+        </button>
+      )}
+      {period === 'week' && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their night</div>}
+      {picked && period === 'week' && (
+        <PlayerCard row={picked} isMe={picked.user_id === userId} tonight={cached(tonightKey)} failed={tonightFailed} onClose={() => setPicked(null)} />
+      )}
     </div>
   )
 }

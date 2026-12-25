@@ -36,7 +36,7 @@ function Track({ t, onOpen, isNew }) {
 
 // Pop-up card centered on screen. Rendered on <body> so the page's fade-in animation can't pin it
 // to the page instead of the screen. Tap anywhere to close.
-function Popup({ onClose, gold, green, children }) {
+export function Popup({ onClose, gold, green, children }) {
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div className="fade-up" style={{ width: '100%', maxWidth: 320, background: 'var(--card)', border: `1px solid ${green ? 'var(--green)' : gold ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '24px 20px 18px', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>

@@ -2,6 +2,13 @@
 // shows a dot until someone opens it after a new entry appears. Ids only need to be unique.
 export const WHATS_NEW = [
   {
+    id: '2026-12-25b', date: 'Dec 25', items: [
+      '🍻 Tap a name on the Week board to see their night.',
+      '😇 Degenerate mode switch: turn it off and the fewest drinks wins, with 🌿 days dry and Sober weeks.',
+      '🏆 The Board shows the top 5. Tap below for the rest.',
+    ],
+  },
+  {
     id: '2026-12-25', date: 'Dec 25', items: [
       '😇 New badges for taking it easy: light weeks, early nights, dry weekends and more.',
       '🌱 Clean Living (dry days) replaces Shot Caller in Levels.',

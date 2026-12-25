@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase'
 import { syncDrinks, OwnerMismatchError } from './sync'
 
 const DEBOUNCE_MS = 1500
+// "Last opened" for the sober board's active rule. At most one tiny write every few hours.
+const SEEN_KEY = 'sip_seen_ping'
+const SEEN_EVERY_MS = 6 * 60 * 60 * 1000
 
 export function useSync(drinks, setDrinks) {
   const [session, setSession] = useState(null)
@@ -21,6 +24,23 @@ export function useSync(drinks, setDrinks) {
   }, [])
 
   const userId = session?.user?.id
+
+  // Tell the server this person is still around: on open and when the app comes back to the front.
+  // Fire and forget; a failure (or an older database without it) changes nothing for the user.
+  useEffect(() => {
+    if (!userId) return
+    const ping = () => {
+      if (document.visibilityState === 'hidden') return
+      try {
+        if (Date.now() - Number(localStorage.getItem(SEEN_KEY) || 0) < SEEN_EVERY_MS) return
+        localStorage.setItem(SEEN_KEY, String(Date.now()))
+      } catch { return }
+      supabase.rpc('mark_seen').then(() => {}, () => {})
+    }
+    ping()
+    document.addEventListener('visibilitychange', ping)
+    return () => document.removeEventListener('visibilitychange', ping)
+  }, [userId])
 
   const syncNow = useCallback(async () => {
     if (!userId) return
