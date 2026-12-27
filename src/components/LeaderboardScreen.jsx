@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
-import { startOfWeek, addDays, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
+import { startOfWeek, addDays, addWeeks, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
 import { effectiveDay } from '../utils/dayBoundary'
 import BadgesView, { Popup } from './BadgesView'
+import AdminView from './AdminView'
 import { DRINK_EMOJI } from '../utils/drinkTypes'
 import { useHasNewBadges } from '../utils/badgeSeen'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
@@ -90,10 +91,11 @@ function pill(active) {
   }
 }
 
-function periodRange(period) {
+// weekOffset: 0 = this week, -1 = last week, and so on.
+function periodRange(period, weekOffset = 0) {
   const today = effectiveDay(new Date())
   if (period === 'week') {
-    const start = startOfWeek(today, { weekStartsOn: 1 })
+    const start = addWeeks(startOfWeek(today, { weekStartsOn: 1 }), weekOffset)
     return { start, end: addDays(start, 6), title: `Week of ${format(start, 'MMM d')}` }
   }
   if (period === 'hof') return { start: today, end: today, title: 'Hall of Fame' }
@@ -194,7 +196,7 @@ function SignIn() {
       <p style={{ ...muted, marginBottom: 16 }}>
         Sign in to back up your drinks and compare weekly and yearly totals with friends. Your drinks stay on this device too — signing in is optional.
       </p>
-      <input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={input} />
+      <input type="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={input} />
       <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder={isSignUp ? 'Choose a password (6+ characters)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && submit()} style={input} />
       <button onClick={submit} disabled={busy || !ready} style={{ ...primaryBtn, opacity: busy || !ready ? 0.6 : 1, marginBottom: 10 }}>
         {busy ? 'One sec…' : isSignUp ? 'Create account' : 'Sign in'}
@@ -265,7 +267,12 @@ function Board({ userId, lastSynced, drinks, limit }) {
   const [expanded, setExpanded] = useState(false)
   const [fetched, setFetched] = useState({})
   const [error, setError] = useState(null)
-  const { start, end, title } = periodRange(period)
+  // Past weeks: step back with the arrows, as far as the first week of this year. They show totals
+  // and medals only; streaks, days dry, over-limit and the Today card describe right now.
+  const [weekOffset, setWeekOffset] = useState(0)
+  const { start, end, title } = periodRange(period, weekOffset)
+  const live = period === 'week' && weekOffset === 0
+  const canGoBack = period === 'week' && start > startOfWeek(startOfYear(effectiveDay(new Date())), { weekStartsOn: 1 })
   const todayKey = format(effectiveDay(new Date()), 'yyyy-MM-dd')
   const isHof = period === 'hof'
   const isBadges = period === 'badges'
@@ -367,14 +374,20 @@ function Board({ userId, lastSynced, drinks, limit }) {
     <div style={card}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {[['week', 'Week'], ['year', 'Year'], ['badges', 'Badges'], ['hof', 'HOF']].map(([p, text]) => (
-          <button key={p} onClick={() => { setPeriod(p); setExpanded(false) }} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
+          <button key={p} onClick={() => { setPeriod(p); setExpanded(false); setWeekOffset(0) }} style={{ ...pill(period === p), flex: 1, position: 'relative' }}>
             {text}{p === 'badges' && hasNewBadges && period !== 'badges' && <span aria-label="new badge" style={{ position: 'absolute', top: 4, right: 6, width: 7, height: 7, borderRadius: 99, background: 'var(--gold)', boxShadow: '0 0 0 2px var(--bg2)' }} />}
           </button>
         ))}
       </div>
       {(period === 'week' || period === 'year') ? (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-          <div style={{ ...label, marginBottom: 0 }}>{title}</div>
+          {period === 'week' ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <button onClick={() => { setWeekOffset(o => o - 1); setExpanded(false) }} disabled={!canGoBack} aria-label="Previous week" style={{ all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: 16, lineHeight: 1, color: canGoBack ? 'var(--text2)' : 'var(--border)' }}>‹</button>
+              <button onClick={() => { setWeekOffset(0); setExpanded(false) }} disabled={live} title={live ? undefined : 'Back to this week'} style={{ all: 'unset', cursor: live ? 'default' : 'pointer', ...label, marginBottom: 0, color: live ? 'var(--text3)' : 'var(--gold)' }}>{title}</button>
+              <button onClick={() => { setWeekOffset(o => Math.min(0, o + 1)); setExpanded(false) }} disabled={live} aria-label="Next week" style={{ all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: 16, lineHeight: 1, color: live ? 'var(--border)' : 'var(--text2)' }}>›</button>
+            </div>
+          ) : <div style={{ ...label, marginBottom: 0 }}>{title}</div>}
           <button onClick={toggleDegen} role="switch" aria-checked={degen} aria-label="Degenerate mode" style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: degen ? 'var(--gold)' : 'var(--text3)' }}>
             {degen ? '😈' : '😇'} Degenerate
             <span style={{ width: 30, height: 17, borderRadius: 99, background: degen ? 'var(--gold)' : 'var(--bg3)', border: '1px solid var(--border)', position: 'relative', transition: 'background .15s' }}>
@@ -402,8 +415,8 @@ function Board({ userId, lastSynced, drinks, limit }) {
         const isMe = r.user_id === userId
         const ex = extras[r.user_id]
         return (
-          <div key={r.user_id} {...(period === 'week' && { role: 'button', onClick: () => setPicked(r) })} style={{
-            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6, cursor: period === 'week' ? 'pointer' : 'default',
+          <div key={r.user_id} {...(live && { role: 'button', onClick: () => setPicked(r) })} style={{
+            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6, cursor: live ? 'pointer' : 'default',
             borderRadius: 'var(--radius-sm)', background: isMe ? 'var(--bg3)' : 'transparent',
             border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
           }}>
@@ -411,15 +424,15 @@ function Board({ userId, lastSynced, drinks, limit }) {
             <span style={{ flex: 1, fontSize: 15, color: rank ? 'var(--text)' : 'var(--text3)' }}>
               {r.display_name}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
               {!rank && lowerWins && <span style={{ fontSize: 11, color: 'var(--text3)' }}> · not active</span>}
-              {period === 'week' && degen && ex?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
-              {period === 'week' && degen && ex?.streak >= 2 && (
+              {live && degen && ex?.last_week_champ && <span title="Last week's champ" style={{ marginLeft: 6, fontSize: 13 }}>👑</span>}
+              {live && degen && ex?.streak >= 2 && (
                 <span title="Days in a row" style={{ marginLeft: 6, fontSize: 12, color: 'var(--amber)' }}>🔥{ex.streak}</span>
               )}
-              {period === 'week' && !degen && rank && ex?.dry_days >= 2 && (
+              {live && !degen && rank && ex?.dry_days >= 2 && (
                 <span title="Days dry" style={{ marginLeft: 6, fontSize: 12, color: 'var(--green)' }}>🌿{ex.dry_days}</span>
               )}
             </span>
-            <span title={period === 'week' && ex?.over_limit ? 'Over their limit' : undefined} style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: period === 'week' && ex?.over_limit ? 'var(--red)' : 'var(--gold)' }}>{r.total}</span>
+            <span title={live && ex?.over_limit ? 'Over their limit' : undefined} style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: live && ex?.over_limit ? 'var(--red)' : 'var(--gold)' }}>{r.total}</span>
           </div>
         )
       })}
@@ -428,8 +441,8 @@ function Board({ userId, lastSynced, drinks, limit }) {
           {expanded ? 'Show less' : `${degen ? 'Show the lightweights' : 'Show the degenerates'} (${hiddenCount} more)`}
         </button>
       )}
-      {period === 'week' && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their day</div>}
-      {picked && period === 'week' && (
+      {live && rows && <div style={{ ...muted, fontSize: 11, textAlign: 'center', marginTop: 8 }}>Tap a name to see their day</div>}
+      {picked && live && (
         <PlayerCard row={picked} isMe={picked.user_id === userId} tonight={cached(tonightKey)} failed={tonightFailed} ex={extras[picked.user_id]} degen={degen} onClose={() => setPicked(null)} />
       )}
     </div>
@@ -442,6 +455,24 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
   const [profile, setProfile] = useState(() => boardCache.get(profileKey))
   const [reloadKey, setReloadKey] = useState(0)
   const [showSettings, setShowSettings] = useState(false)
+  // Admin view only shows for accounts on the server's admins list. Asked once per account per
+  // phone (remembered after that), and only a couple of seconds after the Board has loaded so it
+  // never competes with it. The server still checks the list on every admin data request.
+  // Kept outside the Board's capped cache so it's never pushed out and re-asked.
+  const adminKey = `sip_admin:${userId}`
+  const [isAdmin, setIsAdmin] = useState(() => { try { return localStorage.getItem(adminKey) === 'yes' } catch { return false } })
+  useEffect(() => {
+    try { if (localStorage.getItem(adminKey)) return } catch { return }
+    let cancelled = false
+    const t = setTimeout(() => {
+      supabase.rpc('is_admin').then(({ data, error }) => {
+        if (cancelled || error) return
+        setIsAdmin(data === true)
+        try { localStorage.setItem(adminKey, data === true ? 'yes' : 'no') } catch { /* asks again next time */ }
+      })
+    }, 2500)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [adminKey])
   const [error, setError] = useState(null)
   const backup = readPresyncBackup()
 
@@ -518,6 +549,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
         </div>
         {error && <div style={errorText}>{error}</div>}
       </div>
+      {isAdmin && <AdminView />}
     </>
   )
 }

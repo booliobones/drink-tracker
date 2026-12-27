@@ -192,7 +192,8 @@ function BadgeSection({ label, list, rows, fresh }) {
   )
 }
 
-export default function BadgesView({ drinks, limit, kingWeeks }) {
+// readOnly: showing someone else's badges (admin view), so never touch this phone's new-badge dot.
+export default function BadgesView({ drinks, limit, kingWeeks, readOnly = false }) {
   const [showShelf, setShowShelf] = useState(false)
   const [openTrack, setOpenTrack] = useState(null)
   const year = effectiveDay(new Date()).getFullYear()
@@ -203,11 +204,13 @@ export default function BadgesView({ drinks, limit, kingWeeks }) {
   )
   // What's new this visit stays tagged until you leave; opening the tab clears the dots.
   const [fresh] = useState(() => {
+    if (readOnly) return new Set()
     try { return new Set(newKeys(drinks, limit)) } catch { return new Set() }
   })
   useEffect(() => {
+    if (readOnly) return
     try { markSeen() } catch { /* badges are a bonus */ }
-  }, [drinks, limit])
+  }, [drinks, limit, readOnly])
   const oneTime = current.badges.filter(b => !b.secret)
   const secret = current.badges.filter(b => b.secret)
   const count = list => list.filter(b => b.earned).length

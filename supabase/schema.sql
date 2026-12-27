@@ -318,3 +318,40 @@ grant execute on function public.get_my_weeks_won(date) to authenticated;
 -- Added Dec 2026: the time-zone offset each drink was logged in (null for older drinks = New York).
 alter table public.drinks add column if not exists tz_offset smallint
   check (tz_offset between -840 and 720);
+
+-- Who is an admin. Row-level security with no policies, and no table grants: the app can never
+-- read or change this list. Only the SQL Editor can.
+create table public.admins (
+  user_id uuid primary key references auth.users on delete cascade
+);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+create function public.is_admin()
+returns boolean
+language sql security definer set search_path = public stable as $$
+  select exists (select 1 from admins where user_id = auth.uid());
+$$;
+
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+-- Everyone's drinks for the year (with times and notes), plus each person's saved limit for the
+-- badge math. Returns nothing at all unless the caller is an admin.
+create function public.admin_drinks(p_since date)
+returns table (user_id uuid, display_name text, weekly_limit smallint, last_seen timestamptz,
+               client_id bigint, type text, description text, "timestamp" timestamptz, tz_offset smallint)
+language sql security definer set search_path = public stable as $$
+  select p.id, p.display_name, p.weekly_limit, p.last_seen,
+         d.client_id, d.type, d.description, d.timestamp, d.tz_offset
+  from profiles p
+  left join drinks d on d.user_id = p.id and d.deleted_at is null and d.effective_date >= p_since
+  where exists (select 1 from admins where admins.user_id = auth.uid())
+  order by p.display_name, d.timestamp;
+$$;
+
+revoke execute on function public.admin_drinks(date) from public, anon;
+grant execute on function public.admin_drinks(date) to authenticated;
+
+-- To make someone admin, run in the SQL Editor:
+--   insert into public.admins (user_id) select id from auth.users where email = '...';
