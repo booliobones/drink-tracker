@@ -1,8 +1,11 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react'
 import LogScreen from './components/LogScreen.jsx'
 import HistoryScreen from './components/HistoryScreen.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
-import ReportsScreen from './components/ReportsScreen.jsx'
+// Reports carries the chart library (about a quarter of the app's code), so it loads separately:
+// opening the app doesn't wait for it, and it's fetched in the background shortly after.
+const loadReports = () => import('./components/ReportsScreen.jsx')
+const ReportsScreen = lazy(loadReports)
 import LeaderboardScreen from './components/LeaderboardScreen.jsx'
 import { headerStats } from './utils/headerStats.js'
 import { WHATS_NEW, LATEST_ID } from './utils/whatsNew.js'
@@ -63,6 +66,8 @@ export default function App() {
   }
 
   const sync = useSync(drinks, setDrinks)
+  // Warm up Reports in the background once the first screen is up, so the tab opens instantly.
+  useEffect(() => { const t = setTimeout(() => { loadReports().catch(() => {}) }, 3000); return () => clearTimeout(t) }, [])
   useShareLimit(sync.userId, settings.weeklyLimit)
 
   // Each drink keeps the time-zone offset it was logged in, so travel never shifts its day or time.
@@ -158,7 +163,9 @@ export default function App() {
       )}
 
       <main style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
-        <Screen drinks={drinks} settings={settings} setSettings={setSettings} addDrink={addDrink} deleteDrink={deleteDrink} sync={sync} setDrinks={setDrinks} />
+        <Suspense fallback={<div style={{ padding: 24, fontSize: 12, color: 'var(--text3)' }}>Loading…</div>}>
+          <Screen drinks={drinks} settings={settings} setSettings={setSettings} addDrink={addDrink} deleteDrink={deleteDrink} sync={sync} setDrinks={setDrinks} />
+        </Suspense>
       </main>
 
       <nav style={{ display: 'grid', gridTemplateColumns: `repeat(${NAV.length}, 1fr)`, borderTop: '1px solid var(--border)', background: 'var(--bg2)', flexShrink: 0, height: 'var(--nav-height)', paddingBottom: 'env(safe-area-inset-bottom)' }}>

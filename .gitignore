@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Backups contain everyone's private data: never commit them
+backups/
+*.csv

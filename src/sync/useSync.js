@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { syncDrinks, OwnerMismatchError } from './sync'
+import { isExpired } from '../lib/freshAuth'
 
 const DEBOUNCE_MS = 1500
 // "Last opened" for the sober board's active rule. At most one tiny write every few hours.
@@ -62,7 +63,14 @@ export function useSync(drinks, setDrinks) {
     running.current = true
     setStatus(s => ({ ...s, state: 'syncing', error: null }))
     try {
-      await syncDrinks(userId, () => drinksRef.current, setDrinks)
+      try {
+        await syncDrinks(userId, () => drinksRef.current, setDrinks)
+      } catch (e) {
+        // Pass expired while the app was in the background: renew it and sync again (safe to repeat).
+        if (!isExpired(e)) throw e
+        await supabase.auth.refreshSession()
+        await syncDrinks(userId, () => drinksRef.current, setDrinks)
+      }
       setStatus({ state: 'idle', lastSynced: new Date(), error: null, ownerMismatch: false })
     } catch (e) {
       setStatus(s => ({ ...s, state: 'error', error: e.message, ownerMismatch: e instanceof OwnerMismatchError }))

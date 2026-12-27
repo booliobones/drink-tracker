@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { startOfWeek, addDays, addWeeks, startOfYear, endOfYear, format, eachWeekOfInterval } from 'date-fns'
 import { supabase } from '../lib/supabase'
+import { withFreshAuth } from '../lib/freshAuth'
 import { effectiveDay } from '../utils/dayBoundary'
 import BadgesView, { Popup } from './BadgesView'
 import AdminView from './AdminView'
@@ -127,7 +128,7 @@ function HallOfFame({ userId, lastSynced }) {
 
   useEffect(() => {
     let cancelled = false
-    supabase.rpc('get_hall_of_fame').then(({ data, error }) => {
+    withFreshAuth(() => supabase.rpc('get_hall_of_fame')).then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
       else { setError(null); setRows(data); boardCache.set('hof', data) }
@@ -301,9 +302,9 @@ function Board({ userId, lastSynced, drinks, limit }) {
   useEffect(() => {
     if (isHof || isBadges) return
     let cancelled = false
-    const query = showWeeksWon
+    const query = withFreshAuth(() => showWeeksWon
       ? supabase.rpc(degen ? 'get_weeks_won' : 'get_sober_weeks', { p_start: startKey, p_end: endKey })
-      : supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey })
+      : supabase.rpc('get_leaderboard', { p_start: startKey, p_end: endKey }))
     query.then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
@@ -316,7 +317,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
   useEffect(() => {
     if (!isBadges) return
     let cancelled = false
-    supabase.rpc('get_my_weeks_won', { p_end: lastSundayKey }).then(({ data, error }) => {
+    withFreshAuth(() => supabase.rpc('get_my_weeks_won', { p_end: lastSundayKey })).then(({ data, error }) => {
       if (cancelled || error) return
       store(kingKey, data.map(r => r.week))
     })
@@ -329,8 +330,8 @@ function Board({ userId, lastSynced, drinks, limit }) {
   useEffect(() => {
     if (period !== 'week' && period !== 'year') return
     let cancelled = false
-    supabase.rpc('get_board_extras_v2', { p_today: todayKey })
-      .then(res => res.error ? supabase.rpc('get_board_extras', { p_today: todayKey }) : res)
+    withFreshAuth(() => supabase.rpc('get_board_extras_v2', { p_today: todayKey }))
+      .then(res => res.error ? withFreshAuth(() => supabase.rpc('get_board_extras', { p_today: todayKey })) : res)
       .then(({ data, error }) => {
         if (cancelled || error) return
         store(extrasKey, Object.fromEntries(data.map(r => [r.user_id, r])))
@@ -362,7 +363,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
   useEffect(() => {
     if (period !== 'week') return
     let cancelled = false
-    supabase.rpc('get_board_tonight', { p_today: todayKey }).then(({ data, error }) => {
+    withFreshAuth(() => supabase.rpc('get_board_tonight', { p_today: todayKey })).then(({ data, error }) => {
       if (cancelled) return
       setTonightFailed(!!error)
       if (!error) store(tonightKey, data)
@@ -465,7 +466,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
     try { if (localStorage.getItem(adminKey)) return } catch { return }
     let cancelled = false
     const t = setTimeout(() => {
-      supabase.rpc('is_admin').then(({ data, error }) => {
+      withFreshAuth(() => supabase.rpc('is_admin')).then(({ data, error }) => {
         if (cancelled || error) return
         setIsAdmin(data === true)
         try { localStorage.setItem(adminKey, data === true ? 'yes' : 'no') } catch { /* asks again next time */ }
@@ -478,7 +479,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
 
   useEffect(() => {
     let cancelled = false
-    supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle().then(({ data, error }) => {
+    withFreshAuth(() => supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle()).then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
       else { setProfile(data); boardCache.set(profileKey, data) }

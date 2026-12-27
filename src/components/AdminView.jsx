@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { format, startOfWeek, startOfYear } from 'date-fns'
 import { supabase } from '../lib/supabase'
+import { withFreshAuth } from '../lib/freshAuth'
 import { effectiveDay, wallClock, drinkOffset, HOME_TIME_ZONE } from '../utils/dayBoundary'
 import { DRINK_EMOJI } from '../utils/drinkTypes'
 import BadgesView from './BadgesView'
@@ -21,8 +22,8 @@ const ROWS_PAGE = 1000
 async function fetchAllRows(since) {
   const rows = []
   for (let from = 0; ; from += ROWS_PAGE) {
-    const { data, error } = await supabase.rpc('admin_drinks', { p_since: since })
-      .order('user_id').order('client_id', { nullsFirst: true }).range(from, from + ROWS_PAGE - 1)
+    const { data, error } = await withFreshAuth(() => supabase.rpc('admin_drinks', { p_since: since })
+      .order('user_id').order('client_id', { nullsFirst: true }).range(from, from + ROWS_PAGE - 1))
     if (error) throw error
     rows.push(...data)
     if (data.length < ROWS_PAGE) return rows
