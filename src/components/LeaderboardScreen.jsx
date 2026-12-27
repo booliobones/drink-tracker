@@ -529,6 +529,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
   return (
     <>
       <Board userId={userId} lastSynced={status.lastSynced} drinks={drinks} limit={limit} />
+      {isAdmin && <AdminView />}
 
       <div style={card}>
         <div style={label}>Account</div>
@@ -550,7 +551,6 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
         </div>
         {error && <div style={errorText}>{error}</div>}
       </div>
-      {isAdmin && <AdminView />}
     </>
   )
 }
