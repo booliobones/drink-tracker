@@ -128,6 +128,81 @@ $$;
 revoke execute on function public.get_hall_of_fame() from public, anon;
 grant execute on function public.get_hall_of_fame() to authenticated;
 
+-- Hall of Fame v2: the top 3 performances for every record (one person can hold several spots).
+-- Ties go to whoever set it first (earliest end date). p_today is the caller's effective day (6am rule).
+-- extra: for 'jump', the previous week's total. Crowns count finished weeks only, ties included.
+create function public.get_hall_of_fame_v2(p_today date)
+returns table (record text, rank int, user_id uuid, display_name text, value int, start_date date, end_date date, extra int)
+language sql security definer set search_path = public stable as $$
+  with live as (
+    select d.user_id, d.type, d.effective_date
+    from drinks d join profiles p on p.id = d.user_id
+    where d.deleted_at is null
+  ),
+  days as (
+    select user_id, effective_date as day, count(*) as n,
+           count(*) filter (where type = 'beer') as beer,
+           count(*) filter (where type = 'wine') as wine,
+           count(*) filter (where type = 'cocktail') as cocktail,
+           count(*) filter (where type = 'shot') as shots
+    from live group by 1, 2
+  ),
+  weeks as (
+    select user_id, date_trunc('week', effective_date::timestamp)::date as wk, count(*) as n
+    from live group by 1, 2
+  ),
+  months as (
+    select user_id, date_trunc('month', effective_date::timestamp)::date as mo, count(*) as n
+    from live group by 1, 2
+  ),
+  islands as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp from days
+  ),
+  streaks as (
+    select user_id, min(day) as s, max(day) as e, count(*) as n from islands group by user_id, grp
+  ),
+  gaps as (
+    select user_id, day + 1 as s, lead(day) over (partition by user_id order by day) - 1 as e from days
+  ),
+  first_week as (
+    select user_id, min(wk) as fw from weeks group by 1
+  ),
+  jumps as (
+    select w.user_id, w.wk, w.n, coalesce(pw.n, 0) as prev
+    from weeks w
+    join first_week f on f.user_id = w.user_id
+    left join weeks pw on pw.user_id = w.user_id and pw.wk = w.wk - 7
+    where w.wk > f.fw
+  ),
+  crowns as (
+    select w.user_id, w.wk from weeks w
+    where w.wk + 6 < p_today and w.n = (select max(x.n) from weeks x where x.wk = w.wk)
+  ),
+  candidates as (
+    select 'week' as record, user_id, n::int as value, wk as s, wk + 6 as e, null::int as extra from weeks
+    union all select 'day', user_id, n::int, day, day, null from days
+    union all select 'month', user_id, n::int, mo, (mo + interval '1 month' - interval '1 day')::date, null from months
+    union all select 'crowns', user_id, count(*)::int, min(wk), max(wk) + 6, null from crowns group by user_id
+    union all select 'jump', user_id, (n - prev)::int, wk, wk + 6, prev::int from jumps where n > prev
+    union all select 'beer', user_id, beer::int, day, day, null from days where beer > 0
+    union all select 'wine', user_id, wine::int, day, day, null from days where wine > 0
+    union all select 'cocktail', user_id, cocktail::int, day, day, null from days where cocktail > 0
+    union all select 'shots', user_id, shots::int, day, day, null from days where shots > 0
+    union all select 'drink_streak', user_id, n::int, s, e, null from streaks
+    union all select 'dry_streak', user_id, (e - s + 1)::int, s, e, null from gaps where e >= s
+  ),
+  ranked as (
+    select c.*, row_number() over (partition by c.record order by c.value desc, c.e, c.user_id) as rn from candidates c
+  )
+  select r.record, r.rn::int, r.user_id, p.display_name, r.value, r.s, r.e, r.extra
+  from ranked r join profiles p on p.id = r.user_id
+  where r.rn <= 3 and auth.uid() is not null
+  order by r.record, r.rn;
+$$;
+
+revoke execute on function public.get_hall_of_fame_v2(date) from public, anon;
+grant execute on function public.get_hall_of_fame_v2(date) to authenticated;
+
 -- Weekly board extras: each person's current drinking streak (consecutive days ending today or
 -- yesterday, so it stays alive until a day is actually missed) and whether they won last week.
 -- p_today is the caller's local "effective" day (2am rule), since the server doesn't know time zones.

@@ -64,12 +64,13 @@ describe('signed out', () => {
       `select * from get_board_tonight('${TODAY}')`,
       `select * from get_sober_weeks('2026-01-01', '2026-12-20')`,
       `select * from admin_drinks('2026-01-01')`,
+      `select * from get_hall_of_fame_v2('${TODAY}')`,
     ]) expect(await q(sql), sql).toEqual([])
     expect((await q('select is_admin() a'))[0].a).toBe(false)
   })
 
   it('API roles can only call functions as a signed-in user, never anonymously', async () => {
-    for (const fn of ['get_board_extras_v2(date)', 'get_board_tonight(date)', 'get_sober_weeks(date, date)', 'mark_seen()', 'set_weekly_limit(int)', 'admin_drinks(date)', 'is_admin()']) {
+    for (const fn of ['get_board_extras_v2(date)', 'get_board_tonight(date)', 'get_sober_weeks(date, date)', 'mark_seen()', 'set_weekly_limit(int)', 'admin_drinks(date)', 'is_admin()', 'get_hall_of_fame_v2(date)']) {
       expect((await q(`select has_function_privilege('anon', 'public.${fn}', 'execute') e`))[0].e, `anon ${fn}`).toBe(false)
       expect((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') e`))[0].e, `authenticated ${fn}`).toBe(true)
     }
@@ -101,6 +102,43 @@ describe('Week board', () => {
   it('old extras function still works for phones that have not updated', async () => {
     await as('Bob')
     expect(byName(await q(`select * from get_board_extras('${TODAY}')`)).Ann).toMatchObject({ streak: 2, last_week_champ: true })
+  })
+})
+
+describe('Hall of Fame v2', () => {
+  const top = async () => {
+    await as('Bob')
+    const rows = await q(`select * from get_hall_of_fame_v2('${TODAY}')`)
+    const by = {}
+    for (const r of rows) (by[r.record] ??= []).push([nameOf[r.user_id], r.value, r.rank])
+    return { rows, by }
+  }
+
+  it('top 3 per record, one person can hold several spots, ties go to whoever set it first', async () => {
+    const { by } = await top()
+    expect(by.week).toEqual([['Ann', 33, 1], ['Ann', 10, 2], ['Dan', 3, 3]])
+    expect(by.day).toEqual([['Ann', 20, 1], ['Ann', 10, 2], ['Ann', 7, 3]])
+    expect(by.beer[0]).toEqual(['Ann', 20, 1])
+    expect(by.shots).toEqual([['Ann', 1, 1]])
+    expect(by.wine).toBeUndefined() // Eve's only wine was deleted
+    expect(by.drink_streak[0]).toEqual(['Ann', 3, 1])
+    expect(by.dry_streak).toEqual([['Bob', 42, 1], ['Ann', 6, 2], ['Bob', 5, 3]])
+  })
+
+  it('crowns: finished weeks only, ties broken by who got there first', async () => {
+    const { by } = await top()
+    expect(by.crowns).toEqual([['Dan', 1, 1], ['Bob', 1, 2], ['Fay', 1, 3]])
+  })
+
+  it('jump: from the previous week (0 if dry), never someone\'s first week', async () => {
+    const { rows, by } = await top()
+    expect(by.jump).toEqual([['Ann', 23, 1], ['Bob', 2, 2]])
+    expect(rows.find(r => r.record === 'jump' && r.rank === 1).extra).toBe(10)
+  })
+
+  it('no dry-days-in-a-year record', async () => {
+    const { by } = await top()
+    expect(by.dry_year).toBeUndefined()
   })
 })
 

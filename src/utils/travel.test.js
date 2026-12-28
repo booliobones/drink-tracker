@@ -57,10 +57,6 @@ describe(`badges don't change when you travel (phone in ${Intl.DateTimeFormat().
     const morning = ['2026-12-28T02:00:00Z', '2026-12-28T03:00:00Z', '2026-12-28T04:00:00Z'].map(t => drink(t, IST)) // 7:30–9:30am IST
     expect(earned(morning, 2026, now)).toContain('early')
   })
-  it('Head Start counts midnight in India', () => {
-    const nye = drink('2026-12-31T18:45:00Z', IST) // 12:15am Jan 1 in India
-    expect(earned([nye], 2027, new Date('2027-01-01T12:00:00Z'))).toContain('headstart')
-  })
   it('a streak across the flight stays unbroken', () => {
     const trip = [
       drink('2026-12-23T01:00:00Z'),            // Tue Dec 22, 8pm New York

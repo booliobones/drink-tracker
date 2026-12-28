@@ -103,9 +103,16 @@ function periodRange(period, weekOffset = 0) {
   return { start: startOfYear(today), end: endOfYear(today), title: format(today, 'yyyy') }
 }
 
+// Ordered by how coveted they are: volume first, then by drink type, then streaks.
 const HOF_RECORDS = [
-  { id: 'day', emoji: '🍻', title: 'Most drinks in a day', unit: 'drinks' },
   { id: 'week', emoji: '📆', title: 'Most drinks in a week', unit: 'drinks' },
+  { id: 'day', emoji: '🍻', title: 'Most drinks in a night', unit: 'drinks' },
+  { id: 'month', emoji: '🗓️', title: 'Most drinks in a month', unit: 'drinks' },
+  { id: 'crowns', emoji: '👑', title: 'Most weeks won', unit: 'weeks' },
+  { id: 'jump', emoji: '📈', title: 'Biggest week-to-week jump', unit: 'more drinks' },
+  { id: 'beer', emoji: '🍺', title: 'Most beers in a night', unit: 'beers' },
+  { id: 'wine', emoji: '🍷', title: 'Most wine in a night', unit: 'glasses' },
+  { id: 'cocktail', emoji: '🍸', title: 'Most cocktails in a night', unit: 'cocktails' },
   { id: 'shots', emoji: '🥃', title: 'Most shots in a night', unit: 'shots' },
   { id: 'drink_streak', emoji: '🔥', title: 'Longest drinking streak', unit: 'days' },
   { id: 'dry_streak', emoji: '🌿', title: 'Longest dry streak', unit: 'days' },
@@ -115,6 +122,9 @@ const HOF_RECORDS = [
 const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 function recordDates(r) {
   const s = parseDay(r.start_date), e = parseDay(r.end_date)
+  if (r.record === 'month') return format(s, 'MMMM yyyy')
+  if (r.record === 'crowns') return `Latest: week of ${format(addDays(e, -6), 'MMM d, yyyy')}`
+  if (r.record === 'jump') return `Week of ${format(s, 'MMM d, yyyy')} · ${r.extra} → ${r.extra + r.value}`
   if (r.start_date === r.end_date) return format(s, 'MMM d, yyyy')
   if (r.record === 'week') return `Week of ${format(s, 'MMM d, yyyy')}`
   return s.getFullYear() === e.getFullYear()
@@ -122,16 +132,20 @@ function recordDates(r) {
     : `${format(s, 'MMM d, yyyy')} – ${format(e, 'MMM d, yyyy')}`
 }
 
+const hofValue = r => r.record === 'jump' ? `+${r.value}` : r.value
+
 function HallOfFame({ userId, lastSynced }) {
-  const [rows, setRows] = useState(() => boardCache.get('hof') ?? null)
+  const [rows, setRows] = useState(() => boardCache.get('hof2') ?? null)
   const [error, setError] = useState(null)
+  const [open, setOpen] = useState(null)
 
   useEffect(() => {
     let cancelled = false
-    withFreshAuth(() => supabase.rpc('get_hall_of_fame')).then(({ data, error }) => {
+    const today = format(effectiveDay(new Date()), 'yyyy-MM-dd')
+    withFreshAuth(() => supabase.rpc('get_hall_of_fame_v2', { p_today: today })).then(({ data, error }) => {
       if (cancelled) return
       if (error) setError(error.message)
-      else { setError(null); setRows(data); boardCache.set('hof', data) }
+      else { setError(null); setRows(data); boardCache.set('hof2', data) }
     })
     return () => { cancelled = true }
   }, [lastSynced])
@@ -141,32 +155,51 @@ function HallOfFame({ userId, lastSynced }) {
   return (
     <>
       {HOF_RECORDS.map(rec => {
-        const r = rows.find(x => x.record === rec.id)
+        const places = rows.filter(x => x.record === rec.id).sort((a, b) => a.rank - b.rank)
+        const r = places[0]
         const isMe = r?.user_id === userId
+        const isOpen = open === rec.id
+        const canOpen = places.length > 1
         return (
-          <div key={rec.id} style={{
-            display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 6,
+          <div key={rec.id} onClick={canOpen ? () => setOpen(isOpen ? null : rec.id) : undefined} style={{
+            padding: '10px 12px', marginBottom: 6, cursor: canOpen ? 'pointer' : 'default',
             borderRadius: 'var(--radius-sm)', background: isMe ? 'var(--bg3)' : 'transparent',
             border: '1px solid', borderColor: isMe ? 'var(--gold)' : 'var(--border)',
           }}>
-            <span style={{ width: 28, textAlign: 'center', fontSize: 20 }}>{rec.emoji}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: 'var(--text3)' }}>{rec.title}</div>
-              <div style={{ fontSize: 15, color: 'var(--text)' }}>
-                {r ? r.display_name : '—'}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ width: 28, textAlign: 'center', fontSize: 20 }}>{rec.emoji}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: 'var(--text3)' }}>{rec.title}</div>
+                <div style={{ fontSize: 15, color: 'var(--text)' }}>
+                  {r ? r.display_name : '—'}{isMe && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
+                </div>
+                {r && <div style={{ fontSize: 11, color: 'var(--text3)' }}>{recordDates(r)}</div>}
               </div>
-              {r && <div style={{ fontSize: 11, color: 'var(--text3)' }}>{recordDates(r)}</div>}
+              {r && (
+                <div style={{ textAlign: 'right', minWidth: 64 }}>
+                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{hofValue(r)}</div>
+                  <div style={{ fontSize: 10, color: 'var(--text3)' }}>{rec.unit}</div>
+                </div>
+              )}
+              <span style={{ fontSize: 10, color: 'var(--text3)', width: 10 }}>{canOpen ? (isOpen ? '▴' : '▾') : ''}</span>
             </div>
-            {r && (
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{r.value}</div>
-                <div style={{ fontSize: 10, color: 'var(--text3)' }}>{rec.unit}</div>
+            {isOpen && places.slice(1).map(p => (
+              <div key={p.rank} style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <span style={{ width: 28, textAlign: 'center', fontSize: 16 }}>{p.rank === 2 ? '🥈' : '🥉'}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, color: 'var(--text)' }}>
+                    {p.display_name}{p.user_id === userId && <span style={{ fontSize: 11, color: 'var(--text3)' }}> (you)</span>}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>{recordDates(p)}</div>
+                </div>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 17, fontWeight: 900, color: 'var(--text2)', minWidth: 64, textAlign: 'right' }}>{hofValue(p)}</div>
+                <span style={{ width: 10 }} />
               </div>
-            )}
+            ))}
           </div>
         )
       })}
-      <div style={{ ...muted, fontSize: 11, marginTop: 4 }}>All-time · ties go to whoever set it first · dry streaks count days between two drinking days</div>
+      <div style={{ ...muted, fontSize: 11, marginTop: 4 }}>All-time · tap a record for 2nd and 3rd · ties go to whoever set it first</div>
     </>
   )
 }

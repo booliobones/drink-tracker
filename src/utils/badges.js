@@ -126,7 +126,6 @@ export const BADGES = [
   { id: 'ruth', emoji: '6️⃣0️⃣', name: "'27 Ruth", how: '60 drinks in a week', caption: 'The Bambino hit 60 on hot dogs and beer. Your turn.' },
   { id: 'bonds', emoji: '7️⃣0️⃣', name: "'01 Bonds", how: '70 drinks in a week', caption: "Barry did it with heroic amounts of PEDs. You'll likely need the same." },
   // Secret: the name shows, but not how to earn it until you do.
-  { id: 'headstart', emoji: '🎆', name: 'Head Start', how: 'A drink between midnight and 1am on Jan 1', caption: 'New year, same you.', secret: true },
   { id: 'huo', emoji: '😤', name: 'The Huo', how: '3 shots within an hour', caption: 'Get angry. Channel your inner incel.', secret: true },
   { id: 'nakturnal', emoji: '🌙', name: 'Nak-turnal', how: '4 drinks between 1am and 6am', caption: 'Late night, when you need my love.', secret: true },
   { id: 'fullhouse', emoji: '🃏', name: 'Rango Full House', how: '3 beers and 2 cocktails within an hour', caption: 'Got a little Babu in you?', secret: true },
@@ -134,6 +133,7 @@ export const BADGES = [
   { id: 'neil', emoji: '👒', name: 'Neil Meal', how: 'Drinks in 10 different hours of one night', caption: 'Soho House → Deep Brooklyn → Blasket', secret: true },
   { id: 'comeback', emoji: '🧟', name: 'Comeback Kid', how: 'A drink after 30+ dry days', caption: "Well, that didn't last.", secret: true },
   { id: 'billy', emoji: '🩸', name: 'Blackout Billy', how: '15 drinks in a night, 10 of them beers', caption: 'Are you leaking blood yet?', secret: true },
+  { id: 'wineland', emoji: '🍷', name: 'Alice in Wineland', how: '10 drinks in one week, not a single beer', caption: 'Beer is for boys.', secret: true },
   { id: 'jonny', emoji: '💵', name: 'Jonny Cash', how: 'Top the Board 3 weeks in a row', caption: 'Got cash?', secret: true, needsAccount: true },
 ]
 
@@ -456,7 +456,8 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
   let weeksWithin = 0, cruiseRun = 0
   // Drinks per night across all years (counted once), so week totals don't rescan every drink.
   const perDay = new Map()
-  for (const d of all) { const k = key(d.day); perDay.set(k, (perDay.get(k) || 0) + 1) }
+  const beerDays = new Set()
+  for (const d of all) { const k = key(d.day); perDay.set(k, (perDay.get(k) || 0) + 1); if (d.type === 'beer') beerDays.add(k) }
   const weekNights = mon => [0, 1, 2, 3, 4, 5, 6].map(i => perDay.get(key(addDays(mon, i))) || 0)
   const weekTotal = mon => weekNights(mon).reduce((t, n) => t + n, 0)
   if (firstEver) {
@@ -473,6 +474,8 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       const w1 = weekTotal(addDays(mon, -14)), w2 = weekTotal(addDays(mon, -7))
       if (w1 >= 8 && w2 <= w1 / 2 && total <= w2 / 2 && addDays(mon, -14) >= firstEver) earn('halflife', sun)
       if (fullWeek && perNight.length >= 4 && Math.max(...perNight) <= 3) earn('steady', sun)
+      // Alice in Wineland: a finished week with 10+ drinks and no beer at all that week.
+      if (total >= 10 && [0, 1, 2, 3, 4, 5, 6].every(i => !beerDays.has(key(addDays(mon, i))))) earn('wineland', sun)
       if (!(limit > 0)) continue
       if (total <= limit) weeksWithin++
       if (total === limit) earn('precision', sun)
@@ -495,11 +498,6 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       if (n <= 8) { earn('offseason', end); break }
     }
   }
-
-  // By the clock, not the 6am cutoff: 12:00–12:59am on Jan 1 of this year. (The cutoff files these
-  // drinks under Dec 31, so they're checked against every drink, not just this year's.)
-  const headStart = all.find(d => d.at.getFullYear() === year && d.at.getMonth() === 0 && d.at.getDate() === 1 && d.at.getHours() === 0 && d.ms <= now.getTime())
-  if (headStart) earn('headstart', yearStart)
 
   if (kingWeeks) {
     const won = kingWeeks.filter(mon => addDays(mon, 3).getFullYear() === year).sort((a, b) => a - b)
@@ -637,9 +635,9 @@ export function pastYears(drinks, now = new Date()) {
 }
 
 // What logging one drink unlocks: badges earned and track levels reached that weren't there before.
-// Checks the drink's own year and the calendar year of its timestamp (Head Start sits across both).
+// Checks the year the drink counts toward (6am rule).
 export function newUnlocks(drinks, drink, { limit, now = new Date() } = {}) {
-  const years = [...new Set([effectiveDay(drink).getFullYear(), wallClock(drink).getFullYear()])]
+  const years = [effectiveDay(drink).getFullYear()]
   const after = [...drinks, drink]
   const out = []
   for (const year of years) {

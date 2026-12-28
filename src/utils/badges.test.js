@@ -51,6 +51,14 @@ describe('secret badges', () => {
     expect(earned(times(15, i => mk(at(11, 14, 12, i * 40), i < 10 ? 'beer' : 'wine')))).toContain('billy')
     expect(earned(times(15, i => mk(at(11, 14, 12, i * 40), i < 9 ? 'beer' : 'wine')))).not.toContain('billy')
   })
+  it('Alice in Wineland: 10+ drinks in a finished week, no beer that week', () => {
+    const week = (n, type = 'wine') => times(n, i => mk(at(11, 16 + (i % 5), 20, i), i % 3 ? type : 'cocktail'))
+    expect(badge(week(10), 'wineland').earned).toEqual(new Date(2026, 10, 22))
+    expect(earned(week(9))).not.toContain('wineland')
+    expect(earned([...week(10), mk(at(11, 22, 20), 'beer')])).not.toContain('wineland') // a late beer spoils it
+    expect(earned([...week(10), mk(at(11, 23, 20), 'beer')])).toContain('wineland') // next week's beer is fine
+    expect(earned(times(10, i => mk(at(12, 21, 20, i), 'wine')))).not.toContain('wineland') // this week isn't over yet
+  })
   it('Neil Meal: drinks in 10 different hours of one day', () => {
     expect(earned(times(10, i => mk(at(11, 14, 12 + i, 5), 'wine')))).toContain('neil')
     expect(earned(times(9, i => mk(at(11, 14, 12 + i, 5), 'wine')))).not.toContain('neil')
@@ -68,12 +76,6 @@ describe('secret badges', () => {
     const mons = [new Date(2026, 10, 2), new Date(2026, 10, 9), new Date(2026, 10, 16)]
     expect(earned([mk(at(11, 3, 20))], { kingWeeks: mons })).toEqual(expect.arrayContaining(['king', 'jonny']))
     expect(earned([mk(at(11, 3, 20))], { kingWeeks: [mons[0], mons[1], new Date(2026, 10, 30)] })).not.toContain('jonny')
-  })
-  it('Head Start: 12:00–12:59am on Jan 1, by the clock, counts for the new year', () => {
-    const now = new Date(2027, 0, 1, 3, 0)
-    expect(earned([mk(new Date(2027, 0, 1, 0, 30))], { year: 2027, now })).toContain('headstart')
-    expect(earned([mk(new Date(2027, 0, 1, 1, 5))], { year: 2027, now })).not.toContain('headstart')
-    expect(earned([mk(new Date(2026, 11, 31, 23, 50))], { year: 2027, now })).not.toContain('headstart')
   })
 })
 
@@ -108,11 +110,6 @@ describe('unlock banner on logging', () => {
     expect(newUnlocks(night, mk(at(11, 20, 21), 'shot'), { limit: 14, now: NOW }).map(u => u.id)).toContain('rainbow')
     // Another beer the same night: nothing new (a beer on a new night would now earn One and Done).
     expect(newUnlocks(night, mk(at(11, 20, 21), 'beer'), { limit: 14, now: NOW })).toEqual([])
-  })
-  it('reports Head Start for a drink just after midnight on New Year\'s', async () => {
-    const { newUnlocks } = await import('./badges')
-    const now = new Date(2027, 0, 1, 0, 40)
-    expect(newUnlocks([], mk(new Date(2027, 0, 1, 0, 30)), { limit: 14, now }).map(u => u.id)).toContain('headstart')
   })
 })
 
