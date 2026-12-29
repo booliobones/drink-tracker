@@ -125,6 +125,9 @@ export const BADGES = [
   { id: 'saratoga', emoji: '5️⃣0️⃣', name: 'Saratoga 50', how: '50 drinks in a week', caption: 'Where were you when Rango dropped 50 in Saratoga?' },
   { id: 'ruth', emoji: '6️⃣0️⃣', name: "'27 Ruth", how: '60 drinks in a week', caption: 'The Bambino hit 60 on hot dogs and beer. Your turn.' },
   { id: 'bonds', emoji: '7️⃣0️⃣', name: "'01 Bonds", how: '70 drinks in a week', caption: "Barry did it with heroic amounts of PEDs. You'll likely need the same." },
+  { id: 'kobe', emoji: '8️⃣0️⃣', name: "'06 Kobe", how: '80 drinks in a week', caption: 'Kobe dropped 81 on Toronto. Mamba mentality.' },
+  { id: 'gretzky', emoji: '9️⃣0️⃣', name: "'82 Gretzky", how: '90 drinks in a week', caption: 'The Great One scored 92 goals in a season. You needed a week.' },
+  { id: 'wilt', emoji: '💯', name: "'62 Wilt", how: '100 drinks in a week', caption: 'Wilt dropped 100 in Hershey. He had other records too.' },
   // Secret: the name shows, but not how to earn it until you do.
   { id: 'huo', emoji: '😤', name: 'The Huo', how: '3 shots within an hour', caption: 'Get angry. Channel your inner incel.', secret: true },
   { id: 'nakturnal', emoji: '🌙', name: 'Nak-turnal', how: '4 drinks between 1am and 6am', caption: 'Late night, when you need my love.', secret: true },
@@ -257,7 +260,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     if (w.beer >= 20) earn('frat', d.day)
     if (w.wine >= 10) earn('winemom', d.day)
     if (w.bigNights >= 3) earn('hattrick', d.day)
-    for (const [bid, n] of [['rack', 30], ['hands40', 40], ['saratoga', 50], ['ruth', 60], ['bonds', 70]]) {
+    for (const [bid, n] of [['rack', 30], ['hands40', 40], ['saratoga', 50], ['ruth', 60], ['bonds', 70], ['kobe', 80], ['gretzky', 90], ['wilt', 100]]) {
       if (w.n >= n) earn(bid, d.day)
       bump(bid, w.n)
     }
@@ -539,6 +542,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
     dd2: [2, 'types at 10+ in a week'], dd3: [3, 'types at 10+ in a week'], dd4: [4, 'types at 10+ in a week'],
     rack: [30, 'drinks in a week'], hands40: [40, 'drinks in a week'], saratoga: [50, 'drinks in a week'],
     ruth: [60, 'drinks in a week'], bonds: [70, 'drinks in a week'],
+    kobe: [80, 'drinks in a week'], gretzky: [90, 'drinks in a week'], wilt: [100, 'drinks in a week'],
     ...(limit > 0 && { heathen: [limit + 1, 'drinks in a night'], speedrun: [limit + 1, 'drinks Monday to Thursday'], backtoback: [2, 'weeks in a row over your limit'] }),
   }
   best.dryrun = bestDry
@@ -578,7 +582,7 @@ export function badgesForYear(drinks, year, { limit, kingWeeks = null, now = new
       daydrinker: nowHour < 17 ? afternoon.get(clockToday) : 0,
       brunch: nowHour < 14 ? brunch.get(clockToday) : 0,
       frat: tw.beer, winemom: tw.wine, hattrick: hatTrickLive, roundrobin: tw.types?.size, fifth: tw.liquor,
-      rack: tw.n, hands40: tw.n, saratoga: tw.n, ruth: tw.n, bonds: tw.n,
+      rack: tw.n, hands40: tw.n, saratoga: tw.n, ruth: tw.n, bonds: tw.n, kobe: tw.n, gretzky: tw.n, wilt: tw.n,
       speedrun: dow >= 1 && dow <= 4 ? tw.monThu : 0,
       backtoback: lastWeek?.over ? 1 : 0,
       diary: noted, keg: yearBeers, habit: habitRun,
