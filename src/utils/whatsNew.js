@@ -2,6 +2,11 @@
 // shows a dot until someone opens it after a new entry appears. Ids only need to be unique.
 export const WHATS_NEW = [
   {
+    id: '2026-12-29', date: 'Dec 29', items: [
+      '📋 Weekly recap: every Monday, last week\'s degenerates, abstainers, your week and any new Hall of Fame records. Reopen it from the Week board.',
+    ],
+  },
+  {
     id: '2026-12-27', date: 'Dec 27', items: [
       '🏛️ More Hall of Fame records: most in a month, most weeks won, biggest week-to-week jump, and most beer, wine and cocktails in a night.',
       '🥈 Tap a record to see 2nd and 3rd place.',

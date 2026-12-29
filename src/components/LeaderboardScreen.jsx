@@ -7,6 +7,7 @@ import BadgesView, { Popup } from './BadgesView'
 import AdminView from './AdminView'
 import { DRINK_EMOJI } from '../utils/drinkTypes'
 import { useHasNewBadges } from '../utils/badgeSeen'
+import { HOF_RECORDS } from '../utils/hof'
 import { deleteCloudData, readPresyncBackup, forgetDeviceLink } from '../sync/sync'
 
 const card = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '18px 20px' }
@@ -102,21 +103,6 @@ function periodRange(period, weekOffset = 0) {
   if (period === 'hof') return { start: today, end: today, title: 'Hall of Fame' }
   return { start: startOfYear(today), end: endOfYear(today), title: format(today, 'yyyy') }
 }
-
-// Ordered by how coveted they are: volume first, then by drink type, then streaks.
-const HOF_RECORDS = [
-  { id: 'week', emoji: '📆', title: 'Most drinks in a week', unit: 'drinks' },
-  { id: 'day', emoji: '🍻', title: 'Most drinks in a night', unit: 'drinks' },
-  { id: 'month', emoji: '🗓️', title: 'Most drinks in a month', unit: 'drinks' },
-  { id: 'crowns', emoji: '👑', title: 'Most weeks won', unit: 'weeks' },
-  { id: 'jump', emoji: '📈', title: 'Biggest week-to-week jump', unit: 'more drinks' },
-  { id: 'beer', emoji: '🍺', title: 'Most beers in a night', unit: 'beers' },
-  { id: 'wine', emoji: '🍷', title: 'Most wine in a night', unit: 'glasses' },
-  { id: 'cocktail', emoji: '🍸', title: 'Most cocktails in a night', unit: 'cocktails' },
-  { id: 'shots', emoji: '🥃', title: 'Most shots in a night', unit: 'shots' },
-  { id: 'drink_streak', emoji: '🔥', title: 'Longest drinking streak', unit: 'days' },
-  { id: 'dry_streak', emoji: '🌿', title: 'Longest dry streak', unit: 'days' },
-]
 
 // Supabase returns dates as 'yyyy-MM-dd'; parse as local dates so they don't shift a day.
 const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
@@ -291,7 +277,7 @@ function DisplayNameForm({ userId, onSaved }) {
   )
 }
 
-function Board({ userId, lastSynced, drinks, limit }) {
+function Board({ userId, lastSynced, drinks, limit, openRecap }) {
   const [period, setPeriod] = useState('week')
   const hasNewBadges = useHasNewBadges(drinks, limit)
   const [metric, setMetric] = useState('drinks')
@@ -430,6 +416,9 @@ function Board({ userId, lastSynced, drinks, limit }) {
           </button>
         </div>
       ) : !isBadges && <div style={label}>{title}</div>}
+      {period === 'week' && live && openRecap && (
+        <button onClick={openRecap} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--text3)', marginTop: -4, marginBottom: 12 }}>📋 Last week's recap</button>
+      )}
       {period === 'year' && (
         <div style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -483,7 +472,7 @@ function Board({ userId, lastSynced, drinks, limit }) {
   )
 }
 
-function SignedIn({ sync, setDrinks, drinks, limit }) {
+function SignedIn({ sync, setDrinks, drinks, limit, openRecap }) {
   const { userId, status } = sync
   const profileKey = `profile:${userId}`
   const [profile, setProfile] = useState(() => boardCache.get(profileKey))
@@ -561,7 +550,7 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
 
   return (
     <>
-      <Board userId={userId} lastSynced={status.lastSynced} drinks={drinks} limit={limit} />
+      <Board userId={userId} lastSynced={status.lastSynced} drinks={drinks} limit={limit} openRecap={openRecap} />
       {isAdmin && <AdminView />}
 
       <div style={card}>
@@ -588,12 +577,12 @@ function SignedIn({ sync, setDrinks, drinks, limit }) {
   )
 }
 
-export default function LeaderboardScreen({ sync, setDrinks, drinks, settings }) {
+export default function LeaderboardScreen({ sync, setDrinks, drinks, settings, openRecap }) {
   const limit = settings.weeklyLimit
   return (
     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 24 }} className="fade-up">
       {sync.enabled && sync.session ? (
-        <SignedIn key={sync.userId} sync={sync} setDrinks={setDrinks} drinks={drinks} limit={limit} />
+        <SignedIn key={sync.userId} sync={sync} setDrinks={setDrinks} drinks={drinks} limit={limit} openRecap={openRecap} />
       ) : (
         <>
           {sync.enabled ? <SignIn /> : <div style={{ ...card, ...muted }}>Leaderboard isn't configured for this build.</div>}

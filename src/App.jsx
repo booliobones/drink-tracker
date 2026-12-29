@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react'
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
 import LogScreen from './components/LogScreen.jsx'
 import HistoryScreen from './components/HistoryScreen.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
@@ -12,6 +12,8 @@ import { WHATS_NEW, LATEST_ID } from './utils/whatsNew.js'
 import { useSync, useShareLimit } from './sync/useSync.js'
 import { useHasNewBadges } from './utils/badgeSeen.js'
 import { recordDeletion } from './sync/sync.js'
+import WeeklyRecap, { RECAP_SEEN_KEY } from './components/WeeklyRecap.jsx'
+import { recapDue, recapWeek } from './utils/recap.js'
 
 const HEADER_STAT_KEY = 'sip_header_stat'
 const WHATS_NEW_SEEN_KEY = 'sip_whats_new_seen'
@@ -69,6 +71,24 @@ export default function App() {
   // Warm up Reports in the background once the first screen is up, so the tab opens instantly.
   useEffect(() => { const t = setTimeout(() => { loadReports().catch(() => {}) }, 3000); return () => clearTimeout(t) }, [])
   useShareLimit(sync.userId, settings.weeklyLimit)
+
+  // Weekly recap: shows itself once per week per phone, a moment after the app opens or comes back
+  // to the front (so a phone left open over the weekend still gets Monday's). Reopen it from the Board.
+  const [showRecap, setShowRecap] = useState(false)
+  const openRecap = useCallback(() => { localStorage.setItem(RECAP_SEEN_KEY, recapWeek().key); setShowRecap(true) }, [setShowRecap])
+  const drinksRef = useRef(drinks)
+  useEffect(() => { drinksRef.current = drinks }, [drinks])
+  useEffect(() => {
+    let t
+    const check = () => {
+      clearTimeout(t)
+      t = setTimeout(() => { if (recapDue(drinksRef.current, localStorage.getItem(RECAP_SEEN_KEY))) openRecap() }, 2500)
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    check()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVisible) }
+  }, [openRecap])
 
   // Each drink keeps the time-zone offset it was logged in, so travel never shifts its day or time.
   const addDrink = (drink) => setDrinks(prev => {
@@ -162,9 +182,14 @@ export default function App() {
         </div>
       )}
 
+      {showRecap && (
+        <WeeklyRecap drinks={drinks} limit={settings.weeklyLimit} sync={sync}
+          onClose={() => setShowRecap(false)} onSeeBoard={() => { setShowRecap(false); setTab('leaderboard') }} />
+      )}
+
       <main style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         <Suspense fallback={<div style={{ padding: 24, fontSize: 12, color: 'var(--text3)' }}>Loading…</div>}>
-          <Screen drinks={drinks} settings={settings} setSettings={setSettings} addDrink={addDrink} deleteDrink={deleteDrink} sync={sync} setDrinks={setDrinks} />
+          <Screen drinks={drinks} settings={settings} setSettings={setSettings} addDrink={addDrink} deleteDrink={deleteDrink} sync={sync} setDrinks={setDrinks} openRecap={openRecap} />
         </Suspense>
       </main>
 
